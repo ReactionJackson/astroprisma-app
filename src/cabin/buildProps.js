@@ -1,0 +1,291 @@
+import * as THREE from "three";
+import {
+  createGaugeFace,
+  createMugTexture,
+  createPaperTexture,
+  createPlateTexture,
+  createScreen,
+  GAUGE_START,
+  GAUGE_SWEEP,
+  random,
+} from "./textures";
+
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const UNIT = new THREE.Vector3(1, 1, 1);
+
+const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
+  const item = new THREE.Mesh(geometry, material);
+  item.position.set(x, y, z);
+  return item;
+};
+
+const facingOut = (geometry) => geometry.rotateX(Math.PI / 2);
+
+const screws = (width, height, z, materials) =>
+  [-1, 1].flatMap((sideX) =>
+    [-1, 1].map((sideY) =>
+      mesh(
+        facingOut(new THREE.CylinderGeometry(0.0035, 0.0035, 0.004, 8)),
+        materials.brass,
+        sideX * width,
+        sideY * height,
+        z,
+      ),
+    ),
+  );
+
+export const glowing = (colour, strength) =>
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(strength), toneMapped: false });
+
+export const buildScreen = ({ kind, palette, width, height }, materials) => {
+  const screen = createScreen(kind, palette, 256, Math.round((256 * height) / width));
+  const holder = new THREE.Group();
+  const depth = 0.045;
+  const face = mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshBasicMaterial({
+      map: screen.texture,
+      color: new THREE.Color().setScalar(kind === "neon" ? 3 : 1.8),
+      toneMapped: false,
+    }),
+    0,
+    0,
+    depth + 0.001,
+  );
+
+  face.userData.noShadow = true;
+  holder.add(
+    mesh(new THREE.BoxGeometry(width + 0.035, height + 0.035, depth), materials.trim, 0, 0, depth / 2),
+    face,
+    ...screws(width / 2 + 0.009, height / 2 + 0.009, depth + 0.002, materials),
+  );
+  return { holder, screen };
+};
+
+export const buildGauge = (label, radius, materials) => {
+  const holder = new THREE.Group();
+  const needle = mesh(
+    new THREE.BoxGeometry(radius * 0.8, radius * 0.05, 0.002).translate(radius * 0.3, 0, 0),
+    materials.needle,
+    0,
+    0,
+    0.034,
+  );
+  const face = mesh(
+    new THREE.CircleGeometry(radius, 48),
+    new THREE.MeshStandardMaterial({ map: createGaugeFace(label), roughness: 0.6 }),
+    0,
+    0,
+    0.031,
+  );
+  const glass = mesh(new THREE.CircleGeometry(radius * 1.02, 48), materials.glass, 0, 0, 0.04);
+  const rest = random(0.25, 0.7);
+  const speed = random(0.2, 0.9);
+
+  glass.userData.noShadow = true;
+  holder.add(
+    mesh(facingOut(new THREE.CylinderGeometry(radius * 1.12, radius * 1.2, 0.03, 40)), materials.trim, 0, 0, 0.015),
+    mesh(new THREE.TorusGeometry(radius * 1.06, radius * 0.09, 12, 48), materials.brass, 0, 0, 0.033),
+    face,
+    needle,
+    mesh(facingOut(new THREE.CylinderGeometry(radius * 0.08, radius * 0.08, 0.006, 16)), materials.brass, 0, 0, 0.035),
+    glass,
+  );
+
+  const update = (time) => {
+    const value = rest + Math.sin(time * speed) * 0.05 + Math.sin(time * speed * 7.3) * 0.008;
+    needle.rotation.z = -(GAUGE_START + GAUGE_SWEEP * value);
+  };
+
+  return { holder, update };
+};
+
+export const buildSwitchPanel = (lines, count, materials) => {
+  const holder = new THREE.Group();
+  const width = Math.max(count * 0.045 + 0.03, 0.15);
+
+  holder.add(
+    mesh(new THREE.BoxGeometry(width, 0.13, 0.012), materials.trim, 0, 0, 0.006),
+    mesh(
+      new THREE.PlaneGeometry(0.12, 0.045),
+      new THREE.MeshStandardMaterial({ map: createPlateTexture(lines), roughness: 0.45, metalness: 0.6 }),
+      0,
+      0.035,
+      0.0125,
+    ),
+    ...screws(width / 2 - 0.01, 0.055, 0.013, materials),
+  );
+
+  for (let index = 0; index < count; index += 1) {
+    const x = (index - (count - 1) / 2) * 0.045;
+    const up = Math.random() < 0.6;
+    const lever = mesh(
+      new THREE.CylinderGeometry(0.0022, 0.0032, 0.03, 8).translate(0, 0.015, 0),
+      materials.chrome,
+      x,
+      -0.022,
+      0.02,
+    );
+
+    lever.rotation.x = Math.PI / 2 + (up ? -0.55 : 0.55);
+    lever.add(mesh(new THREE.SphereGeometry(0.0045, 10, 8), materials.chrome, 0, 0.03, 0));
+    holder.add(
+      mesh(facingOut(new THREE.CylinderGeometry(0.008, 0.01, 0.01, 16)), materials.brass, x, -0.022, 0.017),
+      lever,
+      mesh(new THREE.SphereGeometry(0.0035, 8, 6), up ? materials.ledOn : materials.ledOff, x, -0.05, 0.013),
+    );
+  }
+
+  return holder;
+};
+
+export const buildVent = (width, height, materials) => {
+  const holder = new THREE.Group();
+  const count = Math.floor((height - 0.03) / 0.016);
+  const louvres = new THREE.InstancedMesh(new THREE.BoxGeometry(width - 0.03, 0.003, 0.018), materials.trim, count);
+  const tilt = new THREE.Quaternion().setFromAxisAngle(AXIS_X, -0.7);
+  const matrix = new THREE.Matrix4();
+
+  for (let index = 0; index < count; index += 1) {
+    matrix.compose(new THREE.Vector3(0, -height / 2 + 0.022 + index * 0.016, 0.016), tilt, UNIT);
+    louvres.setMatrixAt(index, matrix);
+  }
+
+  holder.add(
+    mesh(new THREE.BoxGeometry(width, height, 0.014), materials.trim, 0, 0, 0.007),
+    mesh(new THREE.PlaneGeometry(width - 0.02, height - 0.02), materials.void, 0, 0, 0.0142),
+    mesh(new THREE.BoxGeometry(0.01, height, 0.026), materials.trim, -width / 2 + 0.005, 0, 0.013),
+    mesh(new THREE.BoxGeometry(0.01, height, 0.026), materials.trim, width / 2 - 0.005, 0, 0.013),
+    louvres,
+    ...screws(width / 2 - 0.005, height / 2 - 0.008, 0.027, materials),
+  );
+  return holder;
+};
+
+export const buildMug = (materials) => {
+  const group = new THREE.Group();
+  const profile = [
+    [0, 0.001],
+    [0.034, 0],
+    [0.037, 0.004],
+    [0.039, 0.1],
+    [0.036, 0.1],
+    [0.033, 0.008],
+    [0, 0.008],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const outside = mesh(
+    new THREE.CylinderGeometry(0.0396, 0.0376, 0.094, 48, 1, true),
+    new THREE.MeshStandardMaterial({ map: createMugTexture(), roughness: 0.28, metalness: 0.05 }),
+    0,
+    0.051,
+    0,
+  );
+  const rim = mesh(new THREE.TorusGeometry(0.0378, 0.0022, 8, 48), materials.rim, 0, 0.0995, 0);
+  const coffee = mesh(new THREE.CircleGeometry(0.0355, 32), materials.coffee, 0, 0.088, 0);
+  const handle = mesh(new THREE.TorusGeometry(0.024, 0.0065, 10, 24, Math.PI), materials.enamel, 0.039, 0.052, 0);
+
+  rim.rotation.x = Math.PI / 2;
+  coffee.rotation.x = -Math.PI / 2;
+  handle.rotation.z = -Math.PI / 2;
+  group.add(mesh(new THREE.LatheGeometry(profile, 48), materials.enamelInside), outside, rim, coffee, handle);
+  return group;
+};
+
+export const buildNotepad = (materials) => {
+  const group = new THREE.Group();
+  const paper = mesh(
+    new THREE.PlaneGeometry(0.145, 0.195),
+    new THREE.MeshStandardMaterial({ map: createPaperTexture(), roughness: 0.92 }),
+    0,
+    0.0065,
+    0.01,
+  );
+  const pen = new THREE.Group();
+  const barrel = mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.12, 14), materials.plastic);
+  const nib = mesh(new THREE.ConeGeometry(0.0045, 0.014, 14), materials.brass, 0, -0.067, 0);
+  const clip = mesh(new THREE.BoxGeometry(0.002, 0.04, 0.004), materials.chrome, 0, 0.035, 0.005);
+
+  paper.rotation.x = -Math.PI / 2;
+  nib.rotation.x = Math.PI;
+  pen.add(barrel, nib, clip);
+  pen.rotation.set(Math.PI / 2, 0, 0.9);
+  pen.position.set(0.035, 0.012, 0.02);
+  group.add(
+    mesh(new THREE.BoxGeometry(0.16, 0.006, 0.22), materials.board, 0, 0.003, 0),
+    paper,
+    mesh(new THREE.BoxGeometry(0.07, 0.008, 0.024), materials.chrome, 0, 0.008, -0.096),
+    pen,
+  );
+  return group;
+};
+
+export const buildLamp = (materials) => {
+  const group = new THREE.Group();
+  const reach = 0.075;
+  const arm = mesh(new THREE.CylinderGeometry(0.005, 0.005, reach, 10), materials.chrome, reach / 2, 0.26, 0);
+  const shade = mesh(new THREE.CylinderGeometry(0.024, 0.058, 0.07, 32, 1, true), materials.shade, reach, 0.2, 0);
+  const bulb = mesh(new THREE.SphereGeometry(0.017, 16, 12), glowing("#ffb060", 4), reach, 0.19, 0);
+  const light = new THREE.SpotLight(0xff9a48, 0, 1.8, 1.15, 0.55, 2);
+
+  arm.rotation.z = Math.PI / 2;
+  bulb.userData.noShadow = true;
+  light.position.set(reach, 0.172, 0);
+  light.target.position.set(reach, 0, 0);
+  group.add(
+    mesh(new THREE.CylinderGeometry(0.05, 0.056, 0.016, 32), materials.trim, 0, 0.008, 0),
+    mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.25, 12), materials.chrome, 0, 0.135, 0),
+    mesh(new THREE.SphereGeometry(0.009, 12, 8), materials.brass, 0, 0.26, 0),
+    arm,
+    mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.024, 8), materials.chrome, reach, 0.248, 0),
+    mesh(new THREE.TorusGeometry(0.024, 0.004, 8, 24), materials.brass, reach, 0.236, 0).rotateX(Math.PI / 2),
+    shade,
+    bulb,
+    light,
+    light.target,
+  );
+  return { group, light };
+};
+
+export const buildCommUnit = (materials) => {
+  const group = new THREE.Group();
+  const { holder, screen } = buildScreen({ kind: "readout", palette: "amber", width: 0.05, height: 0.026 }, materials);
+  const antenna = mesh(new THREE.CylinderGeometry(0.0018, 0.003, 0.16, 8), materials.rubber, 0.065, 0.15, -0.04);
+
+  antenna.add(mesh(new THREE.SphereGeometry(0.003, 8, 6), materials.chrome, 0, 0.08, 0));
+  holder.rotation.x = -Math.PI / 2;
+  holder.scale.z = 0.12;
+  holder.position.set(-0.035, 0.07, -0.02);
+  antenna.rotation.z = -0.25;
+  group.add(mesh(new THREE.BoxGeometry(0.17, 0.07, 0.11), materials.plastic, 0, 0.035, 0), holder, antenna);
+
+  for (let slot = 0; slot < 6; slot += 1) {
+    group.add(mesh(new THREE.BoxGeometry(0.045, 0.001, 0.004), materials.void, 0.045, 0.0705, -0.03 + slot * 0.009));
+  }
+  [-0.05, -0.015].forEach((x) => {
+    const knob = mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.012, 24), materials.rubber, x, 0.076, 0.032);
+    knob.rotation.y = random(0, Math.PI * 2);
+    knob.add(mesh(new THREE.BoxGeometry(0.002, 0.001, 0.009), materials.paint, 0, 0.0065, 0.004));
+    group.add(knob);
+  });
+  group.add(mesh(new THREE.SphereGeometry(0.003, 8, 6), materials.ledOn, 0.02, 0.071, 0.035));
+  return { group, screen };
+};
+
+export const buildDataPad = (materials) => {
+  const group = new THREE.Group();
+  const { holder, screen } = buildScreen({ kind: "graph", palette: "lime", width: 0.085, height: 0.06 }, materials);
+
+  holder.rotation.x = -Math.PI / 2;
+  holder.scale.z = 0.12;
+  holder.position.set(0, 0.016, -0.02);
+  group.add(mesh(new THREE.BoxGeometry(0.11, 0.016, 0.17), materials.plastic, 0, 0.008, 0), holder);
+
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 4; column += 1) {
+      group.add(
+        mesh(new THREE.BoxGeometry(0.016, 0.004, 0.012), materials.key, -0.03 + column * 0.02, 0.017, 0.035 + row * 0.017),
+      );
+    }
+  }
+  return { group, screen };
+};

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const parse = (stored) => {
   try {
@@ -8,18 +8,31 @@ const parse = (stored) => {
   }
 };
 
+const read = (key, initialValue) => {
+  const stored = key ? parse(localStorage.getItem(key)) : null;
+  if (stored !== null) return stored;
+  return typeof initialValue === "function" ? initialValue() : initialValue;
+};
+
 const usePersistentState = (key, initialValue) => {
-  const [value, setValue] = useState(() => {
-    const stored = parse(localStorage.getItem(key));
-    if (stored !== null) return stored;
-    return typeof initialValue === "function" ? initialValue() : initialValue;
-  });
+  const [state, setState] = useState(() => ({ key, value: read(key, initialValue) }));
+
+  if (state.key !== key) setState({ key, value: read(key, initialValue) });
 
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(value));
-  }, [key, value]);
+    if (state.key) localStorage.setItem(state.key, JSON.stringify(state.value));
+  }, [state]);
 
-  return [value, setValue];
+  const setValue = useCallback(
+    (next) =>
+      setState((previous) => ({
+        ...previous,
+        value: typeof next === "function" ? next(previous.value) : next,
+      })),
+    [],
+  );
+
+  return [state.value, setValue];
 };
 
 export default usePersistentState;

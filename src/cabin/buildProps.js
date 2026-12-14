@@ -1,6 +1,10 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
+  createCalculatorFace,
   createGaugeFace,
+  createKeyLegends,
   createMugTexture,
   createPaperTexture,
   createPlateTexture,
@@ -12,6 +16,65 @@ import {
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const UNIT = new THREE.Vector3(1, 1, 1);
+const CALCULATOR = { width: 0.092, height: 0.012, length: 0.162 };
+const FACE = { width: 0.084, length: 0.154 };
+const CALCULATOR_SCREEN = { x: 0, z: -0.043, width: 0.068, height: 0.034 };
+const KEY_PITCH = { x: 0.0164, z: 0.0124 };
+const KEY_SIZE = { width: 0.0128, depth: 0.0078, softDepth: 0.0055 };
+const KEY_FIRST_ROW = -0.01;
+const KEY_ROWS = [
+  ["F1", "F2", "F3", "F4", "F5"],
+  ["SHF", "NAV", "DEL", "◄", "►"],
+  ["x²", "√", "LOG", "Δv", "÷"],
+  ["7", "8", "9", "(", "×"],
+  ["4", "5", "6", ")", "−"],
+  ["1", "2", "3", "EXP", "+"],
+  ["ON", "0", ".", "±", "EXE"],
+];
+const SECONDARY = {
+  NAV: "HEX",
+  DEL: "CLR",
+  "◄": "▲",
+  "►": "▼",
+  "x²": "x³",
+  "√": "∛",
+  LOG: "LN",
+  "Δv": "ISP",
+  "÷": "%",
+  7: "A",
+  8: "B",
+  9: "C",
+  "(": "D",
+  "×": "E",
+  4: "F",
+  ")": "π",
+  EXP: "ANS",
+  ON: "OFF",
+  "±": "MEM",
+};
+const KEY_STYLES = {
+  soft: { colour: 0x3b3d42, ink: "#d6d6d6", height: 0.0022 },
+  fn: { colour: 0x2a2b2f, ink: "#f0f0f0", height: 0.0034 },
+  num: { colour: 0xc9c6bd, ink: "#1a1a1a", height: 0.0034 },
+  op: { colour: 0x5a5e66, ink: "#f4f4f4", height: 0.0034 },
+  shift: { colour: 0xd4892b, ink: "#1a1a1a", height: 0.0034 },
+  exe: { colour: 0xb8432e, ink: "#f4f4f4", height: 0.0034 },
+};
+
+const styleFor = (label, row) => {
+  if (row === 0) return "soft";
+  if (/^[0-9.±]$/.test(label)) return "num";
+  if (["÷", "×", "−", "+"].includes(label)) return "op";
+  if (label === "SHF") return "shift";
+  if (label === "EXE") return "exe";
+  return "fn";
+};
+
+const port = (name, x, y, z, directionX, directionY, directionZ) => ({
+  name,
+  position: new THREE.Vector3(x, y, z),
+  direction: new THREE.Vector3(directionX, directionY, directionZ),
+});
 
 const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
   const item = new THREE.Mesh(geometry, material);
@@ -243,7 +306,7 @@ export const buildLamp = (materials) => {
     light,
     light.target,
   );
-  return { group, light };
+  return { group, light, ports: [port("lamp", 0, 0.006, -0.056, 0, 0, -1)] };
 };
 
 export const buildCommUnit = (materials) => {
@@ -268,24 +331,106 @@ export const buildCommUnit = (materials) => {
     group.add(knob);
   });
   group.add(mesh(new THREE.SphereGeometry(0.003, 8, 6), materials.ledOn, 0.02, 0.071, 0.035));
-  return { group, screen };
+  return {
+    group,
+    screen,
+    ports: [port("comm", 0.05, 0.012, -0.055, 0, 0, -1), port("link", -0.085, 0.012, 0.025, -1, 0, 0)],
+  };
 };
 
-export const buildDataPad = (materials) => {
+export const buildCalculator = (materials) => {
   const group = new THREE.Group();
-  const { holder, screen } = buildScreen({ kind: "graph", palette: "lime", width: 0.085, height: 0.06 }, materials);
-
-  holder.rotation.x = -Math.PI / 2;
-  holder.scale.z = 0.12;
-  holder.position.set(0, 0.016, -0.02);
-  group.add(mesh(new THREE.BoxGeometry(0.11, 0.016, 0.17), materials.plastic, 0, 0.008, 0), holder);
-
-  for (let row = 0; row < 3; row += 1) {
-    for (let column = 0; column < 4; column += 1) {
-      group.add(
-        mesh(new THREE.BoxGeometry(0.016, 0.004, 0.012), materials.key, -0.03 + column * 0.02, 0.017, 0.035 + row * 0.017),
-      );
+  const top = CALCULATOR.height;
+  const keys = KEY_ROWS.flatMap((labels, row) =>
+    labels.map((label, column) => {
+      const style = styleFor(label, row);
+      return {
+        label,
+        style,
+        ink: KEY_STYLES[style].ink,
+        secondary: SECONDARY[label],
+        x: (column - 2) * KEY_PITCH.x,
+        z: KEY_FIRST_ROW + row * KEY_PITCH.z,
+        width: KEY_SIZE.width,
+        depth: row === 0 ? KEY_SIZE.softDepth : KEY_SIZE.depth,
+        height: KEY_STYLES[style].height,
+      };
+    }),
+  );
+  const face = createCalculatorFace({ width: FACE.width, height: FACE.length, screen: CALCULATOR_SCREEN, keys });
+  const legends = createKeyLegends(keys);
+  const screen = createScreen("graph", "lime", 256, 128);
+  const keyGeometry = {};
+  const legendGeometry = keys.map(({ x, z, width, depth, height }, index) => {
+    const cell = legends.cell(index);
+    const plane = new THREE.PlaneGeometry(width * 0.86, depth * 0.78).rotateX(-Math.PI / 2);
+    const uv = plane.attributes.uv;
+    for (let vertex = 0; vertex < uv.count; vertex += 1) {
+      uv.setXY(vertex, cell.u + uv.getX(vertex) * cell.width, cell.v + uv.getY(vertex) * cell.height);
     }
-  }
-  return { group, screen };
+    return plane.translate(x, top + height + 0.00015, z);
+  });
+
+  keys.forEach(({ style, x, z, width, depth, height }) => {
+    keyGeometry[style] ??= [];
+    keyGeometry[style].push(
+      new RoundedBoxGeometry(width, height, depth, 2, Math.min(height, depth) * 0.35).translate(x, top + height / 2, z),
+    );
+  });
+
+  const legendMesh = new THREE.Mesh(
+    mergeGeometries(legendGeometry),
+    new THREE.MeshStandardMaterial({ map: legends.texture, transparent: true, depthWrite: false, roughness: 0.5 }),
+  );
+  const faceMesh = mesh(
+    new THREE.PlaneGeometry(FACE.width, FACE.length).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: face, roughness: 0.62, metalness: 0.05 }),
+    0,
+    top + 0.00005,
+    0,
+  );
+  const display = mesh(
+    new THREE.PlaneGeometry(CALCULATOR_SCREEN.width, CALCULATOR_SCREEN.height).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: screen.texture, color: new THREE.Color().setScalar(1.5), toneMapped: false }),
+    CALCULATOR_SCREEN.x,
+    top + 0.0002,
+    CALCULATOR_SCREEN.z,
+  );
+  const cover = mesh(
+    new THREE.PlaneGeometry(CALCULATOR_SCREEN.width + 0.006, CALCULATOR_SCREEN.height + 0.006).rotateX(-Math.PI / 2),
+    materials.glass,
+    CALCULATOR_SCREEN.x,
+    top + 0.0006,
+    CALCULATOR_SCREEN.z,
+  );
+
+  [legendMesh, faceMesh, display, cover].forEach((item) => {
+    item.userData.noShadow = true;
+  });
+  group.add(
+    mesh(
+      new RoundedBoxGeometry(CALCULATOR.width, CALCULATOR.height, CALCULATOR.length, 4, 0.0045),
+      materials.plastic,
+      0,
+      CALCULATOR.height / 2,
+      0,
+    ),
+    faceMesh,
+    display,
+    cover,
+    ...Object.entries(keyGeometry).map(
+      ([style, geometries]) =>
+        new THREE.Mesh(
+          mergeGeometries(geometries),
+          new THREE.MeshStandardMaterial({ color: KEY_STYLES[style].colour, roughness: 0.5, metalness: 0.02 }),
+        ),
+    ),
+    legendMesh,
+  );
+
+  return {
+    group,
+    screen,
+    ports: [port("calc", 0.022, 0.006, -CALCULATOR.length / 2, 0, 0, -1)],
+  };
 };

@@ -19,7 +19,6 @@ const Room = styled.main`
   padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right))
     max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
   background: ${({ theme }) => theme.colours.room};
-  cursor: none;
 
   @media (min-width: 600px) {
     padding: 32px;

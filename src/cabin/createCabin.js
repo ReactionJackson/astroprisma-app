@@ -17,6 +17,7 @@ const HEAD_RANGE = { x: 0.007, y: 0.004 };
 const HEAD_EASING = 1.4;
 const MAX_PIXEL_RATIO = 1.25;
 const HIDDEN_COVERAGE = 0.9;
+const MSAA_SAMPLES = 4;
 
 const disposeScene = (scene) =>
   scene.traverse(({ geometry, material }) => {
@@ -35,7 +36,10 @@ const createCabin = (canvas, { onParallax }) => {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = buildRoom();
   const space = buildSpace({ position: EYE, direction: room.porthole.position.clone().sub(EYE).normalize() });
-  const composer = new EffectComposer(renderer);
+  const composer = new EffectComposer(
+    renderer,
+    new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: MSAA_SAMPLES }),
+  );
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.5, 0.9);
   const grain = new ShaderPass(GRAIN_SHADER);
   const raycaster = new THREE.Raycaster();

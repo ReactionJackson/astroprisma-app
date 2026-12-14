@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import { buildCableRun, buildDeskCables, buildHangingCables, createCableMaterials } from "./buildCables";
 import {
+  buildCalculator,
   buildCommUnit,
-  buildDataPad,
   buildGauge,
   buildLamp,
   buildMug,
@@ -75,15 +76,16 @@ const VENTS = [
 ];
 
 const CABLE_RUNS = [
-  { facet: 3, x: -0.18, count: 3 },
-  { facet: 6, x: 0.38, count: 2 },
+  { facet: 3, side: -1, count: 3, box: 1.2 },
+  { facet: 6, side: 1, count: 2, box: 1.3 },
 ];
+const RIB_FACE = 0.075;
 
 const DESK_PROPS = [
   { build: buildLamp, x: -0.57, z: -0.78, turn: 0 },
   { build: buildNotepad, x: -0.5, z: -0.52, turn: 0.7 },
   { build: buildMug, x: -0.4, z: -0.62, turn: Math.PI - 0.3 },
-  { build: buildDataPad, x: 0.43, z: -0.6, turn: -0.4 },
+  { build: buildCalculator, x: 0.43, z: -0.6, turn: -0.4 },
   { build: buildCommUnit, x: 0.57, z: -0.78, turn: -0.65 },
 ];
 
@@ -133,12 +135,11 @@ const createMaterials = () => {
     desk: standard(0xffffff, 1, 0.2, { ...desk, bumpScale: 1.5 }),
     trim: standard(0x2c2e33, 1, 0.75, { map: brushed.map, roughnessMap: brushed.roughnessMap }),
     shade: standard(0x2a2724, 1, 0.8, { roughnessMap: brushed.roughnessMap, side: THREE.DoubleSide }),
-    brass: standard(0x8a6a45, 0.35, 0.85),
-    chrome: standard(0xc9ccd1, 0.22, 1),
+    brass: standard(0x8a6a45, 0.4, 0.85),
+    chrome: standard(0xc9ccd1, 0.3, 1),
     rubber: standard(0x0f0f11, 0.7, 0.05),
-    cables: [standard(0x0f0f11, 0.7, 0.05), standard(0x4a1712, 0.6, 0.05), standard(0x5a4614, 0.6, 0.05)],
+    cable: createCableMaterials(),
     plastic: standard(0x26272b, 0.5, 0.1),
-    key: standard(0x1c1c1f, 0.55, 0.05),
     enamel: standard(0x29453f, 0.28, 0.05),
     enamelInside: standard(0xd8d4c8, 0.3, 0),
     rim: standard(0x1a1c1e, 0.4, 0.6),
@@ -230,42 +231,6 @@ const buildPortholeFrame = (materials) => {
   frame.position.y = PORTHOLE_HEIGHT;
   frame.add(sleeve, outer, lip, seal, glow, glass, smudge, bolts);
   return frame;
-};
-
-const buildHangingCables = (materials) =>
-  Array.from({ length: 26 }, () => {
-    const from = random(-78, 78);
-    const start = polar(from, WALL_RADIUS * 0.9, random(1.96, 2.08));
-    const end = polar(from + random(-22, 22), WALL_RADIUS * 0.9, random(1.6, 2.04));
-    const middle = start.clone().lerp(end, 0.5);
-
-    middle.multiplyScalar(random(0.86, 0.95));
-    middle.y = Math.min(start.y, end.y) - random(0.04, 0.22);
-    const curve = new THREE.CatmullRomCurve3([start, middle, end]);
-    return new THREE.Mesh(new THREE.TubeGeometry(curve, 40, random(0.005, 0.014), 8), pick(materials.cables));
-  });
-
-const buildCableRun = ({ x, count }, materials) => {
-  const group = new THREE.Group();
-
-  for (let index = 0; index < count; index += 1) {
-    const points = [];
-    for (let y = WALL_HEIGHT; y > 0.75; y -= 0.15) {
-      points.push(new THREE.Vector3(x + index * 0.016 + random(-0.003, 0.003), y, 0.022 + random(0, 0.006)));
-    }
-    group.add(
-      new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 80, random(0.005, 0.008), 8),
-        pick(materials.cables),
-      ),
-    );
-  }
-  for (let y = 1.05; y < 1.95; y += 0.27) {
-    const clip = new THREE.Mesh(new THREE.BoxGeometry(count * 0.016 + 0.014, 0.012, 0.024), materials.trim);
-    clip.position.set(x + (count - 1) * 0.008, y, 0.024);
-    group.add(clip);
-  }
-  return group;
 };
 
 const buildMonitorBody = (materials) => {
@@ -376,7 +341,15 @@ const buildRoom = () => {
 
   VENTS.forEach(({ facet, x, y, width, height }) => mount(facet, buildVent(width, height, materials), x, y, width, height));
 
-  CABLE_RUNS.forEach((run) => facets[run.facet].holder.add(buildCableRun(run, materials)));
+  CABLE_RUNS.forEach(({ facet, side, count, box }) => {
+    const run = buildCableRun(
+      { x: (side * facets[facet].width) / 2 - (count - 1) * 0.008, count, box },
+      materials,
+      WALL_HEIGHT,
+    );
+    run.position.z = RIB_FACE;
+    facets[facet].holder.add(run);
+  });
 
   facets.forEach((facet) => {
     const half = facet.width / 2 - 0.04;
@@ -487,6 +460,7 @@ const buildRoom = () => {
   const desk = new THREE.Group();
   const deskTop = new THREE.Mesh(tiled(new THREE.BoxGeometry(2.6, 0.05, 1.3), 2.6, 1.3), materials.desk);
   const monitorBody = buildMonitorBody(materials);
+  const ports = {};
   let lamp = null;
 
   deskTop.position.set(0, -0.025, -0.8);
@@ -496,18 +470,27 @@ const buildRoom = () => {
     const prop = built.group ?? built;
     prop.position.set(x, 0, z);
     prop.rotation.y = turn;
+    prop.updateMatrix();
     desk.add(prop);
+    built.ports?.forEach(({ name, position, direction }) => {
+      ports[name] = { position: position.applyMatrix4(prop.matrix), direction: direction.applyQuaternion(prop.quaternion) };
+    });
     if (built.screen) screens.push(built.screen);
     if (!built.light) return;
     lamp = built.light;
     castShadows(lamp, { size: 1024, radius: 5, near: 0.02, far: 1.6, normalBias: 0.004 });
   });
 
+  desk.add(...buildDeskCables(materials, ports));
+
   const dust = buildDust();
 
   group.add(
     ...facets.map(({ holder }) => holder),
-    ...buildHangingCables(materials),
+    ...buildHangingCables(materials, {
+      ceiling: WALL_HEIGHT,
+      clearAngle: (VERTICES[PORTHOLE_FACET] + VERTICES[PORTHOLE_FACET + 1]) / 2,
+    }),
     greebleMesh,
     ledMesh,
     ceiling,

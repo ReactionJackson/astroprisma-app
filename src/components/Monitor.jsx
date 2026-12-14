@@ -11,7 +11,6 @@ const Casing = styled.div`
   padding: 12px 12px 0;
   border-radius: 30px;
   background-color: ${({ theme }) => theme.colours.plastic};
-  cursor: default;
   background-image:
     linear-gradient(
       90deg,

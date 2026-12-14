@@ -2,18 +2,25 @@ import { useEffect, useRef } from "react";
 import styled, { useTheme } from "styled-components";
 import createCrtRenderer from "../crt/createCrtRenderer";
 import curve from "../crt/curve";
-import drawText, { countCharacters, drawPointer } from "../crt/drawText";
+import drawText, { countCharacters, drawPointer, lineColumn, spanAt } from "../crt/drawText";
 import FONT from "../crt/font";
 import measureGrid from "../crt/measureGrid";
 
 // Constants:
 const MAX_PIXEL_RATIO = 2;
-const REVEAL_PER_SECOND = 700;
+const REVEAL_PER_SECOND = 2200;
 const PRINT_INTERVAL_MS = 45;
 const BLINK_MS = 530;
 const PERSISTENCE_SECONDS = 0.08;
 const WARM_UP_SECONDS = 1.2;
 const SHUT_DOWN_SECONDS = 0.4;
+
+const isClickable = (lines, { row, cell }, cols) => {
+  const line = lines[row];
+  if (!line) return false;
+  const action = spanAt(line, cell - lineColumn(line, cols))?.action ?? line.action;
+  return Boolean(action && action.type !== "none");
+};
 
 // Styled Components:
 const Canvas = styled.canvas`
@@ -21,11 +28,10 @@ const Canvas = styled.canvas`
   width: 100%;
   height: 100%;
   touch-action: none;
-  cursor: ${({ $powered }) => ($powered ? "none" : "default")};
 `;
 
 // Main Component:
-const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onDrag, onPrint }) => {
+const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onDrag, onRelease, onPrint }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const latestRef = useRef(null);
@@ -141,6 +147,7 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
       y: y * layout.height,
       row: Math.floor((y * layout.height - layout.padY) / layout.lineHeight),
       col: Math.round((x * layout.width - layout.padX) / layout.charWidth),
+      cell: Math.floor((x * layout.width - layout.padX) / layout.charWidth),
     };
   };
 
@@ -158,13 +165,18 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
 
     const point = locate(event);
     if (event.pointerType === "mouse") {
-      pointerRef.current = point;
+      pointerRef.current = { ...point, hand: isClickable(latestRef.current.lines, point, layoutRef.current.cols) };
       latestRef.current.dirty = true;
     }
     if (draggingRef.current) onDrag(point);
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event) => {
+    if (draggingRef.current && layoutRef.current) onRelease(locate(event));
+    draggingRef.current = false;
+  };
+
+  const handlePointerCancel = () => {
     draggingRef.current = false;
   };
 
@@ -177,11 +189,10 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
   return (
     <Canvas
       ref={canvasRef}
-      $powered={powered}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerLeave}
     />
   );

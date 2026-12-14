@@ -153,7 +153,7 @@ export const SKY_SHADER = {
       vec3 cell = floor(point);
       vec3 centre = cell + 0.25 + hash33(cell) * 0.5;
       float present = step(1.0 - density, hash13(cell + 11.0));
-      float brightness = pow(hash13(cell + 3.0), 8.0) * 6.0 + 0.06;
+      float brightness = pow(hash13(cell + 3.0), 8.0) * 6.0 + 0.12;
       float size = uPixelAngle * scale * 0.7;
       float distance = length(point - centre);
       float core = exp(-distance * distance / (size * size));
@@ -178,9 +178,10 @@ export const SKY_SHADER = {
       vec3 nebula = vec3(0.32, 0.1, 0.42) * pow(fbm(direction * 2.2 + 9.0, 6, 0.0), 3.0) * 0.35;
       nebula += vec3(0.04, 0.2, 0.32) * pow(fbm(direction * 3.1 + 2.0, 6, 0.0), 4.0) * 0.3;
 
-      vec3 stars = starLayer(direction, 50.0, 0.06, 2.0);
-      stars += starLayer(direction, 120.0, 0.03 + band * 0.05, 0.9);
-      stars += starLayer(direction, 280.0, 0.012 + band * 0.04, 0.45);
+      vec3 stars = starLayer(direction, 40.0, 0.08, 2.2);
+      stars += starLayer(direction, 100.0, 0.07 + band * 0.1, 1.1);
+      stars += starLayer(direction, 180.0, 0.07 + band * 0.15, 0.65);
+      stars += starLayer(direction, 250.0, 0.05 + band * 0.15, 0.45);
 
       gl_FragColor = vec4(milky * 0.5 + nebula + stars, 1.0);
     }

@@ -601,6 +601,195 @@ export const createDotTexture = () => {
   return toTexture(canvas);
 };
 
+const weave = (surface, cells) => {
+  const cell = surface.size / cells;
+  const layers = [
+    [surface.colour, "#3a3a3a", "rgba(255, 255, 255, 0.5)", "rgba(0, 0, 0, 0.6)"],
+    [surface.height, "#000000", "#ffffff", "#000000"],
+    [surface.rough, "#d0d0d0", "#7a7a7a", "#d0d0d0"],
+  ];
+
+  layers.forEach(([context, base]) => {
+    context.fillStyle = base;
+    context.fillRect(0, 0, surface.size, surface.size);
+  });
+  for (let row = 0; row < cells; row += 1) {
+    for (let column = 0; column < cells; column += 1) {
+      layers.forEach(([context, , raised, sunk]) => {
+        const strand = context.createLinearGradient(0, -cell * 0.3, 0, cell * 0.3);
+        strand.addColorStop(0, sunk);
+        strand.addColorStop(0.5, raised);
+        strand.addColorStop(1, sunk);
+        context.save();
+        context.translate((column + 0.5) * cell, (row + 0.5) * cell);
+        context.rotate(((row + column) % 2 ? 1 : -1) * (Math.PI / 4));
+        context.fillStyle = strand;
+        context.beginPath();
+        context.ellipse(0, 0, cell * 0.68, cell * 0.3, 0, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      });
+    }
+  }
+};
+
+const ribs = (surface, count) => {
+  const pitch = surface.size / count;
+
+  for (let x = 0; x < surface.size; x += 1) {
+    const wave = 0.5 + 0.5 * Math.cos(((x % pitch) / pitch) * Math.PI * 2);
+    surface.colour.fillStyle = grey(0.35 + wave * 0.4);
+    surface.colour.fillRect(x, 0, 1, surface.size);
+    surface.height.fillStyle = grey(wave);
+    surface.height.fillRect(x, 0, 1, surface.size);
+    surface.rough.fillStyle = grey(0.75 - wave * 0.25);
+    surface.rough.fillRect(x, 0, 1, surface.size);
+  }
+};
+
+const jacket = (surface) => {
+  const { size } = surface;
+
+  surface.colour.fillStyle = "#a8a8a8";
+  surface.colour.fillRect(0, size * 0.16, size, size * 0.05);
+  for (let mark = 0; mark < 40; mark += 1) {
+    const y = Math.random() * size;
+    const x = Math.random() * size;
+    line(surface.colour, x, y, x + random(10, 60), y, "rgba(255, 255, 255, 0.08)", 1);
+    line(surface.rough, x, y, x + random(10, 60), y, "rgba(255, 255, 255, 0.2)", 1);
+  }
+};
+
+export const createCableMaps = (kind) => {
+  const surface = createSurface(128, "#8a8a8a", 0.55);
+
+  if (kind === "braid") weave(surface, 8);
+  if (kind === "ribbed") ribs(surface, 9);
+  if (kind === "jacket") jacket(surface);
+  return surface.toMaps();
+};
+
+export const createTagTexture = (text, background) => {
+  const { canvas, context } = createCanvas(160, 64);
+
+  context.fillStyle = background;
+  context.fillRect(0, 0, 160, 64);
+  context.strokeStyle = "rgba(0, 0, 0, 0.55)";
+  context.lineWidth = 3;
+  context.strokeRect(6, 6, 148, 52);
+  circle(context, 18, 32, 6, "#151515");
+  context.font = "bold 26px 'Courier New', monospace";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#151515";
+  context.fillText(text, 88, 34);
+  for (let smear = 0; smear < 14; smear += 1) {
+    circle(context, Math.random() * 160, Math.random() * 64, random(4, 16), "rgba(60, 40, 20, 0.08)");
+  }
+
+  return toTexture(canvas);
+};
+
+const roundRect = (context, x, y, width, height, radius, style) => {
+  context.fillStyle = style;
+  context.beginPath();
+  context.roundRect(x, y, width, height, radius);
+  context.fill();
+};
+
+export const createCalculatorFace = ({ width, height, screen, keys }) => {
+  const scale = 4800;
+  const { canvas, context } = createCanvas(Math.round(width * scale), Math.round(height * scale));
+  const toX = (x) => (x / width + 0.5) * canvas.width;
+  const toY = (z) => (z / height + 0.5) * canvas.height;
+
+  context.fillStyle = "#202125";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  for (let grain = 0; grain < 2400; grain += 1) {
+    context.fillStyle = Math.random() < 0.5 ? "rgba(255, 255, 255, 0.025)" : "rgba(0, 0, 0, 0.05)";
+    context.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 2, 2);
+  }
+
+  const bezel = { x: toX(screen.x - screen.width / 2 - 0.004), y: toY(screen.z - screen.height / 2 - 0.004) };
+  roundRect(context, bezel.x, bezel.y, (screen.width + 0.008) * scale, (screen.height + 0.008) * scale, 14, "#0b0b0d");
+  context.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  context.lineWidth = 2;
+  context.stroke();
+
+  context.font = "bold 30px Arial, sans-serif";
+  context.textBaseline = "middle";
+  context.fillStyle = "#b9bcc2";
+  context.fillText("PRISMA", toX(-width / 2 + 0.005), toY(-height / 2 + 0.0055));
+  context.font = "16px Arial, sans-serif";
+  context.fillStyle = "#8a8d93";
+  context.fillText("DX-81  GRAPHIC NAV CALC", toX(-width / 2 + 0.005), toY(-height / 2 + 0.0095));
+
+  const solar = { x: toX(width / 2 - 0.031), y: toY(-height / 2 + 0.0025), width: 0.026 * scale, height: 0.0085 * scale };
+  roundRect(context, solar.x - 4, solar.y - 4, solar.width + 8, solar.height + 8, 6, "#0d0d0f");
+  roundRect(context, solar.x, solar.y, solar.width, solar.height, 3, "#3a2630");
+  for (let cell = 1; cell < 4; cell += 1) {
+    line(context, solar.x + (solar.width * cell) / 4, solar.y, solar.x + (solar.width * cell) / 4, solar.y + solar.height, "#1c1218", 3);
+  }
+  for (let streak = 0; streak < 6; streak += 1) {
+    const y = solar.y + Math.random() * solar.height;
+    line(context, solar.x, y, solar.x + solar.width, y, "rgba(150, 110, 140, 0.18)", 1);
+  }
+
+  context.textAlign = "center";
+  keys.forEach(({ x, z, width: keyWidth, depth, secondary }) => {
+    roundRect(
+      context,
+      toX(x - keyWidth / 2 - 0.0012),
+      toY(z - depth / 2 - 0.0008),
+      (keyWidth + 0.0024) * scale,
+      (depth + 0.0022) * scale,
+      8,
+      "rgba(0, 0, 0, 0.55)",
+    );
+    if (!secondary) return;
+    context.font = "bold 15px Arial, sans-serif";
+    context.fillStyle = "#e39a3c";
+    context.fillText(secondary, toX(x), toY(z - depth / 2 - 0.0026));
+  });
+
+  for (let scuff = 0; scuff < 30; scuff += 1) {
+    const x = Math.random() * canvas.width;
+    const y = Math.random() * canvas.height;
+    line(context, x, y, x + random(-30, 30), y + random(-8, 8), "rgba(255, 255, 255, 0.05)", 1);
+  }
+
+  return toTexture(canvas);
+};
+
+export const createKeyLegends = (keys) => {
+  const columns = 8;
+  const cellWidth = 96;
+  const cellHeight = 64;
+  const rows = Math.ceil(keys.length / columns);
+  const { canvas, context } = createCanvas(columns * cellWidth, rows * cellHeight);
+
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  keys.forEach(({ label, ink }, index) => {
+    const x = (index % columns) * cellWidth + cellWidth / 2;
+    const y = Math.floor(index / columns) * cellHeight + cellHeight / 2;
+    context.font = `bold ${label.length > 3 ? 22 : 34}px Arial, sans-serif`;
+    context.globalAlpha = random(0.75, 1);
+    context.fillStyle = ink;
+    context.fillText(label, x, y + 2);
+  });
+  context.globalAlpha = 1;
+
+  const texture = toTexture(canvas);
+  const cell = (index) => ({
+    u: (index % columns) / columns,
+    v: 1 - (Math.floor(index / columns) + 1) / rows,
+    width: 1 / columns,
+    height: 1 / rows,
+  });
+  return { texture, cell };
+};
+
 const makeReadoutRow = () => {
   const value = Math.random() < 0.5 ? random(0, 999).toFixed(1) : `0x${Math.floor(random(4096, 65535)).toString(16).toUpperCase()}`;
   return `${pick(READOUT_WORDS).padEnd(6)}${value.padStart(7)}  ${pick(READOUT_STATES)}`;

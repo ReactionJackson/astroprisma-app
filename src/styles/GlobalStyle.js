@@ -8,6 +8,7 @@ const GlobalStyle = createGlobalStyle`
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    cursor: none;
   }
 
   html,
@@ -29,7 +30,6 @@ const GlobalStyle = createGlobalStyle`
   button {
     font: inherit;
     border: none;
-    cursor: pointer;
   }
 `;
 

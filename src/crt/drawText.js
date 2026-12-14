@@ -1,6 +1,9 @@
 import FONT from "./font";
+import { drawGlyph, isGlyph } from "./glyphs";
 
 const BASELINE_OFFSET = 0.04;
+const TONES = { dim: "#6c6c6c", normal: "#c4c4c4", bright: "#ffffff", placeholder: "#555555" };
+const BAR = "#b8b8b8";
 
 const ARROW = [
   "2",
@@ -22,43 +25,128 @@ const ARROW = [
   "      22",
 ];
 
-const drawCells = (context, text, x, y, charWidth, outlined = false) => {
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === " ") continue;
-    const cellX = x + index * charWidth;
-    if (outlined) context.strokeText(text[index], cellX, y);
-    context.fillText(text[index], cellX, y);
-  }
+const HAND = [
+  "    22",
+  "   2112",
+  "   2112",
+  "   2112",
+  "   2112222",
+  "   211211222",
+  "   2112112112",
+  "22 21121121122",
+  "212211111112112",
+  "2112111111111112",
+  " 211111111111112",
+  "  21111111111112",
+  "  2111111111112",
+  "   211111111112",
+  "   21111111112",
+  "    222222222",
+];
+
+export const lineColumn = (line, cols) => {
+  if (line.align === "center") return Math.max(0, Math.floor((cols - line.text.length) / 2));
+  if (line.align === "right") return Math.max(0, cols - line.text.length);
+  return 0;
 };
 
-const inkText = (context, text, x, y, { fontSize, charWidth }) => {
+export const spanAt = (line, index) =>
+  line?.spans?.findLast(({ from, to }) => index >= from && index < to);
+
+const toneAt = (line, index) => spanAt(line, index)?.tone ?? line.tone ?? "normal";
+
+const drawCharacter = (context, character, x, y, layout, inked) => {
+  const { charWidth, lineHeight, fontSize } = layout;
+
+  if (character === " ") return;
+  if (isGlyph(character)) {
+    drawGlyph(context, character, { x, y, width: charWidth, height: lineHeight, stroke: fontSize * 0.075 });
+    return;
+  }
+  if (inked) context.strokeText(character, x, y + lineHeight * BASELINE_OFFSET);
+  context.fillText(character, x, y + lineHeight * BASELINE_OFFSET);
+};
+
+const drawInked = (context, text, x, y, layout) => {
   context.fillStyle = "#000";
   context.strokeStyle = "#000";
-  context.lineWidth = fontSize * 0.06;
-  drawCells(context, text, x, y, charWidth, true);
+  context.lineWidth = layout.fontSize * 0.06;
+  [...text].forEach((character, index) =>
+    drawCharacter(context, character, x + index * layout.charWidth, y, layout, true),
+  );
 };
 
 export const drawPointer = (context, { lineHeight }, pointer) => {
   if (!pointer) return;
 
   const pixel = lineHeight / 15;
+  const shape = pointer.hand ? HAND : ARROW;
+  const left = pointer.hand ? pointer.x - pixel * 4.5 : pointer.x;
   ["2", "1"].forEach((ink) => {
     context.fillStyle = ink === "1" ? "#fff" : "#000";
-    ARROW.forEach((row, y) => {
+    shape.forEach((row, y) => {
       [...row].forEach((cell, x) => {
-        if (cell === ink) {
-          context.fillRect(pointer.x + x * pixel, pointer.y + y * pixel, pixel + 0.5, pixel + 0.5);
-        }
+        if (cell === ink) context.fillRect(left + x * pixel, pointer.y + y * pixel, pixel + 0.5, pixel + 0.5);
       });
     });
   });
 };
 
-export const countCharacters = (lines) =>
-  lines.reduce((total, line) => total + line.text.length + 1, 0);
+export const countCharacters = (lines) => lines.reduce((total, line) => total + line.text.length + 1, 0);
+
+const drawLine = (context, layout, line, row, visible) => {
+  const { charWidth, lineHeight, padX, padY, cols, fontSize } = layout;
+  const text = line.text.slice(0, visible);
+  const x = padX + lineColumn(line, cols) * charWidth;
+  const y = padY + row * lineHeight;
+
+  if (line.bar) {
+    context.fillStyle = BAR;
+    context.fillRect(padX - charWidth * 0.5, y, (cols + 1) * charWidth, lineHeight);
+    drawInked(context, text, x, y, layout);
+    return;
+  }
+  if (line.inverted && text) {
+    context.fillStyle = TONES.normal;
+    context.fillRect(x - charWidth * 0.3, y, text.length * charWidth + charWidth * 0.6, lineHeight);
+    drawInked(context, text, x, y, layout);
+  } else {
+    [...text].forEach((character, index) => {
+      const tone = toneAt(line, index);
+      const cellX = x + index * charWidth;
+
+      if (tone === "inverse") {
+        context.fillStyle = BAR;
+        context.fillRect(cellX, y, charWidth + 0.5, lineHeight);
+        drawInked(context, character, cellX, y, layout);
+        return;
+      }
+      context.fillStyle = TONES[tone];
+      drawCharacter(context, character, cellX, y, layout, false);
+    });
+  }
+
+  if (line.placeholder && text.length === line.text.length) {
+    context.fillStyle = TONES.placeholder;
+    [...line.placeholder].forEach((character, index) =>
+      drawCharacter(context, character, x + (text.length + index) * charWidth, y, layout, false),
+    );
+  }
+  if (line.underline && text) {
+    context.fillStyle = TONES[line.tone ?? "normal"];
+    context.fillRect(x, y + lineHeight * 0.92, text.length * charWidth, Math.max(1, fontSize * 0.07));
+  }
+  if (line.highlight) {
+    const [from, to] = line.highlight;
+    const start = x + from * charWidth;
+    context.fillStyle = TONES.normal;
+    context.fillRect(start, y, (to - from) * charWidth, lineHeight);
+    drawInked(context, text.slice(from, to), start, y, layout);
+  }
+};
 
 const drawText = (context, layout, { lines, cursor }, revealed, cursorOn) => {
-  const { scale, width, height, fontSize, charWidth, lineHeight, padX, padY, cols } = layout;
+  const { scale, width, height, fontSize, charWidth, lineHeight, padX, padY } = layout;
   let remaining = revealed;
 
   context.setTransform(scale, 0, 0, scale, 0, 0);
@@ -69,43 +157,20 @@ const drawText = (context, layout, { lines, cursor }, revealed, cursorOn) => {
 
   lines.forEach((line, row) => {
     if (remaining <= 0) return;
-
-    const text = line.text.slice(0, Math.floor(remaining));
-    const column = line.align === "center" ? Math.max(0, Math.floor((cols - line.text.length) / 2)) : 0;
-    const x = padX + column * charWidth;
-    const y = padY + row * lineHeight;
-    const textY = y + lineHeight * BASELINE_OFFSET;
-    const textWidth = text.length * charWidth;
+    drawLine(context, layout, line, row, Math.floor(remaining));
     remaining -= line.text.length + 1;
-
-    context.fillStyle = "#fff";
-    if (line.inverted && text) {
-      context.fillRect(x - charWidth * 0.3, y, textWidth + charWidth * 0.6, lineHeight);
-      inkText(context, text, x, textY, layout);
-    } else {
-      drawCells(context, text, x, textY, charWidth);
-    }
-    if (line.underline && text) {
-      context.fillRect(x, y + lineHeight * 0.92, textWidth, Math.max(1, fontSize * 0.07));
-    }
-    if (line.highlight) {
-      const [from, to] = line.highlight;
-      const start = x + from * charWidth;
-      context.fillStyle = "#fff";
-      context.fillRect(start, y, (to - from) * charWidth, lineHeight);
-      inkText(context, text.slice(from, to), start, textY, layout);
-    }
   });
 
   if (!cursor || !cursorOn || remaining <= 0) return;
 
-  const x = padX + cursor.col * charWidth;
+  const line = lines[cursor.row];
+  const x = padX + (cursor.col + (line ? lineColumn(line, layout.cols) : 0)) * charWidth;
   const y = padY + cursor.row * lineHeight;
-  const character = lines[cursor.row]?.text[cursor.col];
+  const character = line?.text[cursor.col] ?? line?.placeholder?.[cursor.col - line.text.length];
 
-  context.fillStyle = "#fff";
+  context.fillStyle = TONES.bright;
   context.fillRect(x, y + lineHeight * 0.06, charWidth, lineHeight * 0.86);
-  if (character) inkText(context, character, x, y + lineHeight * BASELINE_OFFSET, layout);
+  if (character) drawInked(context, character, x, y, layout);
 };
 
 export default drawText;

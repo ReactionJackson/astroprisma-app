@@ -2,7 +2,7 @@ import FONT from "./font";
 
 const columnsFor = (width) => {
   if (width < 520) return 30;
-  if (width < 900) return 50;
+  if (width < 680) return 48;
   return 64;
 };
 

@@ -2,7 +2,7 @@ import { fieldValue } from "./kinds";
 
 const MIN_NAME_LENGTH = 2;
 const MIN_FIRST_NAME_LENGTH = 3;
-const CYCLE_PATTERN = "CYCLE\\s+\\d{1,4}";
+const CYCLE_PATTERN = "CYC(?:LE)?\\s+\\d{1,2}";
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -22,8 +22,8 @@ export const createLinker = (files) => {
   const firstNames = new Map();
 
   files.forEach((file) => {
-    if (file.kind === "log") cycles.set(file.cycle, file.id);
-    else namesOf(file).forEach((name) => targets.has(name) || targets.set(name, file.id));
+    if (file.kind !== "log") namesOf(file).forEach((name) => targets.has(name) || targets.set(name, file.id));
+    else if (!cycles.has(Number(file.cycle))) cycles.set(Number(file.cycle), file.id);
 
     const first = firstNameOf(file);
     if (first) firstNames.set(first, firstNames.has(first) ? null : file.id);
@@ -41,7 +41,7 @@ export const createLinker = (files) => {
 
     for (const match of text.matchAll(pattern)) {
       const word = match[0].toUpperCase().replace(/\s+/g, " ");
-      const cycle = word.match(/^CYCLE (\d+)$/);
+      const cycle = word.match(/^CYC(?:LE)? (\d+)$/);
       const id = cycle ? cycles.get(Number(cycle[1])) : targets.get(word);
       if (id && id !== selfId) links.push({ from: match.index, to: match.index + match[0].length, id });
     }

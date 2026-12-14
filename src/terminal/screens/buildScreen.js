@@ -1,4 +1,4 @@
-import { fit } from "../layout";
+import { fit, keyBar, pad, spread } from "../layout";
 import archiveScreen from "./archiveScreen";
 import bootScreen from "./bootScreen";
 import chartScreen from "./chartScreen";
@@ -7,6 +7,7 @@ import findScreen from "./findScreen";
 import homeScreen from "./homeScreen";
 import listScreen from "./listScreen";
 import loginScreen from "./loginScreen";
+import shopScreen, { orderScreen } from "./shopScreen";
 import systemScreen from "./systemScreen";
 
 export { BOOT_MS } from "./bootScreen";
@@ -23,7 +24,16 @@ const SCREENS = {
   chart: chartScreen,
   archive: archiveScreen,
   system: systemScreen,
+  shop: shopScreen,
+  order: orderScreen,
 };
+const POPUP_WIDTH = 36;
+
+const popupKeys = ({ layout, confirm = "OK" }) => [
+  { key: layout === "list" ? "↑↓" : "←→", label: "CHOOSE", action: { type: "none" } },
+  { key: "↵", label: confirm, action: { type: "confirmPopup" } },
+  { key: "ESC", label: "CANCEL", action: { type: "answer", value: false } },
+];
 
 const choices = (text, options, cols) => {
   const spans = [];
@@ -38,7 +48,65 @@ const choices = (text, options, cols) => {
   return { text: fit(line, cols), tone: "bright", spans };
 };
 
-const footerFor = ({ dialog, flash, now, grid }) => {
+const popupBox = ({ title, text, options, choice, layout, width: wanted = POPUP_WIDTH }, cols) => {
+  const width = Math.min(cols, wanted);
+  const inner = width - 4;
+  const row = (content, spans = []) => ({
+    text: `│ ${pad(content, inner)} │`,
+    spans: [{ from: 0, to: width, tone: "dim" }, { from: 2, to: 2 + inner, tone: "normal" }, ...spans],
+  });
+  const buttons = options.map(({ label }) => `[ ${label} ]`).join("  ");
+  let from = 2 + Math.max(0, inner - buttons.length);
+  const buttonSpans = options.map(({ label, value }, index) => {
+    const span = { from, to: from + label.length + 4, tone: index === choice ? "inverse" : "bright", action: { type: "answer", value } };
+    from = span.to + 2;
+    return span;
+  });
+
+  const choices =
+    layout === "list"
+      ? [
+          ...options.map(({ label, detail = "", value }, index) =>
+            row(spread(label, detail, inner), [{ from: 2, to: 2 + inner, tone: index === choice ? "inverse" : "bright", action: { type: "answer", value } }]),
+          ),
+          row(""),
+        ]
+      : [row(buttons.padStart(inner), buttonSpans)];
+
+  return [
+    { text: `┌─ ${title} ${"─".repeat(Math.max(0, width - title.length - 5))}┐`, spans: [{ from: 0, to: width, tone: "dim" }, { from: 3, to: 3 + title.length, tone: "bright" }] },
+    row(""),
+    ...[text].flat().map((line) => row(line)),
+    row(""),
+    ...choices,
+    { text: `└${"─".repeat(width - 2)}┘`, spans: [{ from: 0, to: width, tone: "dim" }] },
+  ];
+};
+
+const clip = (spans = [], left, right) =>
+  spans.flatMap((span) => [
+    ...(span.from < left ? [{ ...span, to: Math.min(span.to, left) }] : []),
+    ...(span.to > right ? [{ ...span, from: Math.max(span.from, right) }] : []),
+  ]);
+
+const overlay = (lines, box, cols) => {
+  const left = Math.max(0, Math.floor((cols - box[0].text.length) / 2));
+  const top = Math.max(1, Math.floor((lines.length - box.length) / 2));
+
+  return lines.map((line, index) => {
+    const piece = box[index - top];
+    if (!piece) return line;
+    const right = left + piece.text.length;
+    const shifted = piece.spans.map((span) => ({ ...span, from: span.from + left, to: span.to + left }));
+    return {
+      text: `${line.text.padEnd(left).slice(0, left)}${piece.text}${line.text.slice(right)}`,
+      tone: line.tone,
+      spans: [...clip(line.spans, left, right), ...shifted],
+    };
+  });
+};
+
+const footerFor = ({ dialog, flash, notice, now, grid }) => {
   if (dialog?.type === "input") {
     const text = `${dialog.label} ${dialog.value}`;
     return { line: { text: fit(text, grid.cols), tone: "bright" }, col: Math.min(text.length, grid.cols - 1) };
@@ -53,12 +121,14 @@ const footerFor = ({ dialog, flash, now, grid }) => {
   if (dialog?.type === "choose") {
     return { line: choices(dialog.text, [...dialog.options, { key: "ESC", label: "", value: null }], grid.cols) };
   }
+  if (dialog?.type === "popup") return { line: keyBar(popupKeys(dialog), grid.cols) };
   if (flash && flash.until > now) return { line: { text: fit(flash.text, grid.cols), tone: "bright" } };
+  if (notice) return { line: { text: fit(notice, grid.cols), tone: "bright" } };
   return null;
 };
 
 const buildScreen = (state) => {
-  const { powered, grid, view, file } = state;
+  const { powered, grid, view, file, dialog } = state;
   if (!powered || !grid) return EMPTY;
 
   const build = view.name === "doc" ? file && docScreen : SCREENS[view.name];
@@ -68,10 +138,10 @@ const buildScreen = (state) => {
   const footer = view.name === "boot" ? null : footerFor(state);
   if (!footer) return screen;
 
-  const lines = [...screen.lines];
+  const lines = dialog?.type === "popup" ? overlay(screen.lines, popupBox(dialog, grid.cols), grid.cols) : [...screen.lines];
   const row = lines.length - 1;
   lines[row] = footer.line;
-  const cursor = footer.col !== undefined ? { row, col: footer.col } : state.dialog ? null : screen.cursor;
+  const cursor = footer.col !== undefined ? { row, col: footer.col } : dialog ? null : screen.cursor;
   return { ...screen, lines, cursor };
 };
 

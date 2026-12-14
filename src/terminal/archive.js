@@ -3,15 +3,15 @@ const ARCHIVE = [
     name: "README.TXT",
     size: "2K",
     status: "OK",
-    text: `PRISMA SYSTEMS COMBINE
+    text: `PRISMA-TECH SYSTEMS
 NT-64 NAVCOM TERMINAL: OWNER'S NOTES
 
-Thank you for choosing a Prisma terminal. Your NT-64 was tuned at our orbital works to give a lifetime of faithful service, wherever the lanes may take you.
+Thank you for choosing a Prisma-Tech terminal. Your NT-64 was tuned at our orbital works to give a lifetime of faithful service, wherever the lanes may take you.
 
 KEEPING YOUR TERMINAL HAPPY
 - Let the phosphor warm for thirty seconds before use.
 - Do not open the tube housing. There is nothing inside you can fix, and a great deal that can hurt you.
-- Your terminal keeps the hours for you. Should the clock ever drift, any authorised Prisma service station will set it right.
+- Your terminal keeps the hours for you. Should the clock ever drift, any authorised Prisma-Tech service station will set it right.
 - Firmware updates arrive on their own over the network. You need never think about them.
 
 YOUR LOG IS YOURS

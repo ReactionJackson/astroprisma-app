@@ -31,7 +31,7 @@ const Canvas = styled.canvas`
 `;
 
 // Main Component:
-const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onDrag, onRelease, onPrint }) => {
+const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onDoubleTap, onDrag, onRelease, onHover, onPrint }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const latestRef = useRef(null);
@@ -39,6 +39,7 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
   const revealRef = useRef({ start: 0, printedAt: 0 });
   const pointerRef = useRef(null);
   const draggingRef = useRef(false);
+  const hoverRef = useRef(null);
   const { phosphor } = useTheme();
 
   // Effects:
@@ -167,8 +168,16 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
     if (event.pointerType === "mouse") {
       pointerRef.current = { ...point, hand: isClickable(latestRef.current.lines, point, layoutRef.current.cols) };
       latestRef.current.dirty = true;
+      if (hoverRef.current !== `${point.row}:${point.cell}`) {
+        hoverRef.current = `${point.row}:${point.cell}`;
+        onHover({ row: point.row, cell: point.cell });
+      }
     }
     if (draggingRef.current) onDrag(point);
+  };
+
+  const handleDoubleClick = (event) => {
+    if (layoutRef.current) onDoubleTap(locate(event));
   };
 
   const handlePointerUp = (event) => {
@@ -182,7 +191,9 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
 
   const handlePointerLeave = () => {
     pointerRef.current = null;
+    hoverRef.current = null;
     if (latestRef.current) latestRef.current.dirty = true;
+    onHover(null);
   };
 
   // Render:
@@ -194,6 +205,7 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerLeave}
+      onDoubleClick={handleDoubleClick}
     />
   );
 };

@@ -26,11 +26,6 @@ const GlobalStyle = createGlobalStyle`
     -webkit-user-select: none;
     user-select: none;
   }
-
-  button {
-    font: inherit;
-    border: none;
-  }
 `;
 
 export default GlobalStyle;

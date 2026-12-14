@@ -34,8 +34,8 @@ const bootScreen = ({ grid, elapsed, operators }) => {
   const { cols, rows } = grid;
   const wide = cols >= 48;
   const lines = [
-    { text: wide ? "PRISMA SYSTEMS NT-64 NAVCOM   BIOS REV 4.1C" : "NT-64 NAVCOM BIOS 4.1C", tone: "bright" },
-    { text: fit("(C) PRISMA SYSTEMS COMBINE", cols), tone: "dim" },
+    { text: wide ? "PRISMA-TECH NT-64 NAVCOM   BIOS REV 4.1C" : "NT-64 NAVCOM BIOS 4.1C", tone: "bright" },
+    { text: fit("(C) PRISMA-TECH SYSTEMS", cols), tone: "dim" },
     { text: "" },
   ];
 

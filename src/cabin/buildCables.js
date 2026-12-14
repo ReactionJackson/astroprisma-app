@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { createCableMaps, createPlateTexture, createTagTexture, pick, random } from "./textures";
+import { chance, createCableMaps, createPlateTexture, createTagTexture, pick, random } from "./textures";
 
 const toRadians = THREE.MathUtils.degToRad;
 
@@ -122,17 +122,17 @@ const buildLoom = (batch, materials, { ceiling, clearAngle }) => {
     const offset = side.clone().multiplyScalar(Math.cos(angle) * spread).addScaledVector(UP, Math.sin(angle) * spread);
     const { geometry, curve } = tube(base.map((point) => point.clone().add(offset)), radius);
 
-    batch.add(Math.random() < 0.6 ? sleeve : pick(materials.cable.sleeves), geometry);
+    batch.add(chance() < 0.6 ? sleeve : pick(materials.cable.sleeves), geometry);
     if (count > 1) continue;
 
     [random(0.12, 0.2), random(0.8, 0.88)].forEach((t) =>
       batch.add(pick(materials.cable.shrink), band(curve, t, radius * 1.22, 0.018)),
     );
-    if (Math.random() < 0.25) batch.add(materials.cable.tape, band(curve, random(0.3, 0.7), radius * 1.55, 0.045, radius * 1.35));
+    if (chance() < 0.25) batch.add(materials.cable.tape, band(curve, random(0.3, 0.7), radius * 1.55, 0.045, radius * 1.35));
   }
 
   if (count > 1) [0.22, 0.4, 0.6, 0.78].forEach((t) => tie(batch, centre, t, spread + radius + 0.0012, materials));
-  if (Math.random() < 0.45) hangTag(batch, centre, random(0.42, 0.58), spread + radius, materials);
+  if (chance() < 0.45) hangTag(batch, centre, random(0.42, 0.58), spread + radius, materials);
   [start, end].forEach((point) => gland(batch, point, spread + radius + 0.005, materials));
 };
 
@@ -183,7 +183,7 @@ export const buildCableRun = ({ x, count, box }, materials, ceiling) => {
     for (let y = ceiling; y > 0.75; y -= 0.15) {
       points.push(new THREE.Vector3(x + index * 0.016 + random(-0.003, 0.003), y, 0.022 + random(0, 0.006)));
     }
-    batch.add(Math.random() < 0.5 ? sleeve : pick(materials.cable.sleeves), tube(points, random(0.005, 0.008)).geometry);
+    batch.add(chance() < 0.5 ? sleeve : pick(materials.cable.sleeves), tube(points, random(0.005, 0.008)).geometry);
   }
 
   for (let y = 1.05; y < 1.95; y += 0.27) {

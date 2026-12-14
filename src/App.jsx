@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import createSounds from "./audio/createSounds";
 import Cabin from "./components/Cabin";
+import FullscreenButton from "./components/FullscreenButton";
 import Monitor from "./components/Monitor";
 import Terminal from "./components/Terminal";
-import usePersistentState from "./hooks/usePersistentState";
+import useNavcom from "./hooks/useNavcom";
 import useViewportHeight from "./hooks/useViewportHeight";
+import { installedTrinkets } from "./terminal/shop";
 
 // Styled Components:
 const Room = styled.main`
@@ -36,32 +38,35 @@ const App = () => {
   const [powered, setPowered] = useState(false);
   const soundsRef = useRef(null);
   const monitorRef = useRef(null);
-  const [muted, setMuted] = usePersistentState("terminal:muted", false);
+  const navcom = useNavcom();
   const height = useViewportHeight();
+  const trinkets = useMemo(() => installedTrinkets(navcom.orders), [navcom.orders]);
 
   // Effects:
   useEffect(() => {
-    soundsRef.current?.setMuted(muted);
-  }, [muted]);
+    if (powered) return;
 
-  // Handlers:
-  const handlePower = () => {
-    soundsRef.current ??= createSounds();
-    soundsRef.current.setMuted(muted);
-    if (powered) soundsRef.current.powerOff();
-    else soundsRef.current.powerOn();
-    setPowered(!powered);
-  };
-
-  const handleMute = () => setMuted((previous) => !previous);
+    const powerOn = () => {
+      soundsRef.current ??= createSounds();
+      soundsRef.current.powerOn();
+      setPowered(true);
+    };
+    window.addEventListener("pointerdown", powerOn);
+    window.addEventListener("keydown", powerOn);
+    return () => {
+      window.removeEventListener("pointerdown", powerOn);
+      window.removeEventListener("keydown", powerOn);
+    };
+  }, [powered]);
 
   // Render:
   return (
     <Room $height={height}>
-      <Cabin powered={powered} monitorRef={monitorRef} />
-      <Monitor ref={monitorRef} powered={powered} muted={muted} onPower={handlePower} onMute={handleMute}>
-        <Terminal powered={powered} sounds={soundsRef} />
+      <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} trinkets={trinkets} />
+      <Monitor ref={monitorRef} powered={powered}>
+        <Terminal powered={powered} sounds={soundsRef} navcom={navcom} />
       </Monitor>
+      <FullscreenButton />
     </Room>
   );
 };

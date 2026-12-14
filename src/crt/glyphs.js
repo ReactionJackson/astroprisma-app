@@ -96,7 +96,35 @@ const arrow = (context, { x, y, width, height, stroke }, dx, dy) => {
   ]);
 };
 
+const CAT_ARC = 1.5;
+const CAT_STEPS = 12;
+
+const catMouth = (context, { x, y, width, height, stroke }, part, flip) => {
+  context.save();
+  context.strokeStyle = context.fillStyle;
+  context.lineWidth = stroke * 1.15;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.beginPath();
+  for (let step = 0; step <= CAT_STEPS; step += 1) {
+    const along = part + step / CAT_STEPS;
+    const bulge = Math.sin(Math.PI * ((along % CAT_ARC) / CAT_ARC));
+    const px = x + (step / CAT_STEPS) * width;
+    const py = y + height * (flip ? 0.66 - bulge * 0.3 : 0.36 + bulge * 0.3);
+    if (step) context.lineTo(px, py);
+    else context.moveTo(px, py);
+  }
+  context.stroke();
+  context.restore();
+};
+
 const SHAPES = {
+  "◟": (context, cell) => catMouth(context, cell, 0, false),
+  "◡": (context, cell) => catMouth(context, cell, 1, false),
+  "◞": (context, cell) => catMouth(context, cell, 2, false),
+  "◜": (context, cell) => catMouth(context, cell, 0, true),
+  "◠": (context, cell) => catMouth(context, cell, 1, true),
+  "◝": (context, cell) => catMouth(context, cell, 2, true),
   "█": (context, { x, y, width, height }) => context.fillRect(x, y, width, height),
   "▀": (context, { x, y, width, height }) => context.fillRect(x, y, width, height / 2),
   "▄": (context, { x, y, width, height }) => context.fillRect(x, y + height / 2, width, height / 2),

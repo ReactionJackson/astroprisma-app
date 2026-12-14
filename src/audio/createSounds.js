@@ -1,5 +1,16 @@
 const VOLUME = 0.7;
 const NOISE_SECONDS = 2;
+const STEP_LEVELS = 8;
+const STEP_CURVE = Float32Array.from({ length: 512 }, (_, index) => Math.round(((index / 511) * 2 - 1) * STEP_LEVELS) / STEP_LEVELS);
+const JINGLE = [
+  [523, 0, 0.12],
+  [392, 0.09, 0.12],
+  [523, 0.18, 0.12],
+  [659, 0.27, 0.24],
+  [587, 0.45, 0.12],
+  [659, 0.54, 0.12],
+  [784, 0.63, 0.65],
+];
 
 const KEYS = {
   key: { click: 2600, thock: 210, weight: 0.32, length: 0.035 },
@@ -15,7 +26,6 @@ const createSounds = () => {
   const master = context.createGain();
   const noise = context.createBuffer(1, context.sampleRate * NOISE_SECONDS, context.sampleRate);
   const samples = noise.getChannelData(0);
-  let stopHum = null;
 
   for (let index = 0; index < samples.length; index += 1) {
     samples[index] = Math.random() * 2 - 1;
@@ -45,13 +55,18 @@ const createSounds = () => {
     source.stop(start + decay + 0.05);
   };
 
-  const tone = ({ from, to = from, peak, decay, type = "sine", attack = 0.002, delay = 0 }) => {
+  const tone = ({ from, to = from, peak, decay, type = "sine", attack = 0.002, delay = 0, stepped = false }) => {
     const start = context.currentTime + delay;
     const oscillator = context.createOscillator();
+    const output = envelope(start, peak, attack, decay);
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(from, start);
     oscillator.frequency.exponentialRampToValueAtTime(to, start + attack + decay);
-    oscillator.connect(envelope(start, peak, attack, decay));
+    if (stepped) {
+      const steps = context.createWaveShaper();
+      steps.curve = STEP_CURVE;
+      oscillator.connect(steps).connect(output);
+    } else oscillator.connect(output);
     oscillator.start(start);
     oscillator.stop(start + attack + decay + 0.05);
   };
@@ -61,7 +76,6 @@ const createSounds = () => {
     const gain = context.createGain();
     const hiss = context.createBufferSource();
     const hissFilter = context.createBiquadFilter();
-    const sources = [hiss];
 
     gain.gain.setValueAtTime(0, start);
     gain.gain.linearRampToValueAtTime(1, start + 1.5);
@@ -78,7 +92,6 @@ const createSounds = () => {
       oscillatorGain.gain.value = level;
       oscillator.connect(oscillatorGain).connect(gain);
       oscillator.start(start);
-      sources.push(oscillator);
     });
 
     hiss.buffer = noise;
@@ -89,13 +102,6 @@ const createSounds = () => {
     hissGain.gain.value = 0.006;
     hiss.connect(hissFilter).connect(hissGain).connect(gain);
     hiss.start(start);
-
-    return () => {
-      const end = context.currentTime;
-      gain.gain.setValueAtTime(gain.gain.value, end);
-      gain.gain.linearRampToValueAtTime(0, end + 0.3);
-      sources.forEach((source) => source.stop(end + 0.35));
-    };
   };
 
   const key = (kind) => {
@@ -110,28 +116,37 @@ const createSounds = () => {
     burst({ frequency: vary(5200, 0.2), peak: vary(0.05, 0.4), decay: 0.012, q: 3 });
   };
 
+  const chirp = () => {
+    const count = 3 + Math.floor(Math.random() * 3);
+    for (let index = 0; index < count; index += 1) {
+      const from = vary(900, 0.45);
+      tone({ from, to: from * vary(1.3, 0.2), peak: 0.035, decay: 0.045, type: "square", delay: index * 0.06 });
+    }
+  };
+
+  const jingle = () => {
+    JINGLE.forEach(([frequency, delay, length]) => {
+      tone({ from: frequency, peak: 0.04, decay: length, type: "square", delay });
+      tone({ from: frequency / 2, peak: 0.14, decay: length * 1.3, type: "triangle", delay, stepped: true });
+    });
+    tone({ from: 3136, to: 4186, peak: 0.012, decay: 0.09, type: "square", delay: 0.63 });
+  };
+
+  const clack = () => {
+    burst({ frequency: vary(4200, 0.1), peak: 0.03, decay: 0.012, q: 6 });
+    tone({ from: vary(2600, 0.05), peak: 0.012, decay: 0.03 });
+  };
+
   const powerOn = () => {
     context.resume();
     burst({ frequency: 700, peak: 0.45, decay: 0.08, type: "lowpass" });
     tone({ from: 90, to: 38, peak: 0.45, decay: 0.2 });
     tone({ from: 55, to: 70, peak: 0.1, decay: 0.9, type: "sawtooth", attack: 0.15, delay: 0.12 });
     tone({ from: 9000, to: 13000, peak: 0.008, decay: 0.5, delay: 0.2 });
-    stopHum?.();
-    stopHum = startHum();
+    startHum();
   };
 
-  const powerOff = () => {
-    burst({ frequency: 900, peak: 0.3, decay: 0.05, type: "lowpass" });
-    tone({ from: 320, to: 30, peak: 0.16, decay: 0.3 });
-    stopHum?.();
-    stopHum = null;
-  };
-
-  const setMuted = (muted) => {
-    master.gain.setTargetAtTime(muted ? 0 : VOLUME, context.currentTime, 0.02);
-  };
-
-  return { key, print, powerOn, powerOff, setMuted };
+  return { key, print, chirp, jingle, clack, powerOn };
 };
 
 export default createSounds;

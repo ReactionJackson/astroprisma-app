@@ -29,8 +29,22 @@ const READOUT_WORDS = ["NAV", "O2", "CO2", "PWR", "AUX", "HULL", "TEMP", "RAD", 
 const READOUT_STATES = ["OK", "NOMINAL", "STBY", "ACTIVE", "LOW", "HOLD", "--"];
 const PAINTS = ["rgba(165, 112, 48, 0.55)", "rgba(58, 96, 96, 0.55)", "rgba(122, 48, 40, 0.55)", "rgba(92, 98, 70, 0.55)"];
 
-export const random = (min, max) => min + Math.random() * (max - min);
-export const pick = (items) => items[Math.floor(Math.random() * items.length)];
+const SEED = 0x5eed;
+let state = SEED;
+
+export const reseed = () => {
+  state = SEED;
+};
+
+export const chance = () => {
+  state = (state + 0x6d2b79f5) | 0;
+  let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+  mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+  return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+};
+
+export const random = (min, max) => min + chance() * (max - min);
+export const pick = (items) => items[Math.floor(chance() * items.length)];
 
 const grey = (value) => {
   const level = Math.round(value * 255);
@@ -95,21 +109,21 @@ const createSurface = (size, base, roughness) => {
 
 const speckle = (surface, count) => {
   for (let index = 0; index < count; index += 1) {
-    const x = Math.random() * surface.size;
-    const y = Math.random() * surface.size;
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
     const width = random(1, 6);
     const height = random(1, 6);
-    surface.colour.fillStyle = Math.random() < 0.5 ? "rgba(0, 0, 0, 0.07)" : "rgba(255, 255, 255, 0.035)";
+    surface.colour.fillStyle = chance() < 0.5 ? "rgba(0, 0, 0, 0.07)" : "rgba(255, 255, 255, 0.035)";
     surface.colour.fillRect(x, y, width, height);
-    surface.rough.fillStyle = Math.random() < 0.5 ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.12)";
+    surface.rough.fillStyle = chance() < 0.5 ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.12)";
     surface.rough.fillRect(x, y, width, height);
   }
 };
 
 const grime = (surface, count) => {
   for (let index = 0; index < count; index += 1) {
-    const x = Math.random() * surface.size;
-    const y = Math.random() * surface.size;
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
     const radius = random(30, 220);
     const strength = random(0.1, 0.35);
     const dark = surface.colour.createRadialGradient(x, y, 0, x, y, radius);
@@ -127,8 +141,8 @@ const grime = (surface, count) => {
 
 const drips = (surface, count) => {
   for (let index = 0; index < count; index += 1) {
-    const x = Math.random() * surface.size;
-    const y = Math.random() * surface.size;
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
     const length = random(30, 260);
     const width = random(1.5, 8);
     const drip = surface.colour.createLinearGradient(x, y, x, y + length);
@@ -143,8 +157,8 @@ const drips = (surface, count) => {
 
 const scratches = (surface, count) => {
   for (let index = 0; index < count; index += 1) {
-    const x = Math.random() * surface.size;
-    const y = Math.random() * surface.size;
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
     const toX = x + random(-60, 60);
     const toY = y + random(-16, 16);
     line(surface.colour, x, y, toX, toY, `rgba(220, 220, 215, ${random(0.04, 0.14)})`, random(0.6, 1.6));
@@ -155,7 +169,7 @@ const scratches = (surface, count) => {
 
 const drawScrew = (surface, x, y, radius) => {
   const metal = surface.colour.createRadialGradient(x - radius * 0.35, y - radius * 0.35, 0, x, y, radius);
-  const angle = Math.random() * Math.PI;
+  const angle = chance() * Math.PI;
   const dx = Math.cos(angle) * radius * 0.7;
   const dy = Math.sin(angle) * radius * 0.7;
 
@@ -187,7 +201,7 @@ const drawSeam = (surface, x, y, width, height) => {
 const drawStencil = (surface, text, x, y, size) => {
   surface.colour.font = `bold ${size}px "Courier New", monospace`;
   surface.colour.textBaseline = "top";
-  surface.colour.fillStyle = Math.random() < 0.7 ? "rgba(225, 215, 180, 0.62)" : "rgba(232, 168, 48, 0.7)";
+  surface.colour.fillStyle = chance() < 0.7 ? "rgba(225, 215, 180, 0.62)" : "rgba(232, 168, 48, 0.7)";
   surface.colour.fillText(text, x, y);
   surface.rough.font = surface.colour.font;
   surface.rough.textBaseline = "top";
@@ -204,7 +218,7 @@ const drawStencil = (surface, text, x, y, size) => {
 const drawSticker = (surface, x, y, width, height) => {
   surface.colour.fillStyle = "rgba(206, 196, 166, 0.85)";
   surface.colour.fillRect(x, y, width, height);
-  surface.colour.fillStyle = Math.random() < 0.5 ? "rgba(200, 90, 30, 0.85)" : "rgba(40, 40, 40, 0.85)";
+  surface.colour.fillStyle = chance() < 0.5 ? "rgba(200, 90, 30, 0.85)" : "rgba(40, 40, 40, 0.85)";
   surface.colour.fillRect(x, y, width, height * 0.22);
   surface.colour.fillStyle = "rgba(40, 38, 34, 0.75)";
   for (let row = 0; row < 4; row += 1) {
@@ -246,31 +260,31 @@ const drawVents = (surface, x, y, width, height) => {
 };
 
 const drawPanel = (surface, x, y, width, height) => {
-  const paint = Math.random() < 0.14 ? pick(PAINTS) : null;
+  const paint = chance() < 0.14 ? pick(PAINTS) : null;
 
-  surface.colour.fillStyle = `rgba(${Math.random() < 0.5 ? "255, 255, 255" : "0, 0, 0"}, ${random(0, 0.08)})`;
+  surface.colour.fillStyle = `rgba(${chance() < 0.5 ? "255, 255, 255" : "0, 0, 0"}, ${random(0, 0.08)})`;
   surface.colour.fillRect(x + 4, y + 4, width - 8, height - 8);
   if (paint) {
     surface.colour.fillStyle = paint;
     surface.colour.fillRect(x + 4, y + 4, width - 8, height - 8);
   }
-  surface.height.fillStyle = Math.random() < 0.5 ? grey(0.56) : grey(0.45);
+  surface.height.fillStyle = chance() < 0.5 ? grey(0.56) : grey(0.45);
   surface.height.fillRect(x + 4, y + 4, width - 8, height - 8);
   surface.rough.fillStyle = paint ? grey(0.55) : grey(random(0.45, 0.78));
   surface.rough.fillRect(x + 4, y + 4, width - 8, height - 8);
   drawSeam(surface, x, y, width, height);
 
   for (let chip = 0; chip < (width + height) / 14; chip += 1) {
-    const onSide = Math.random() < 0.5;
-    const chipX = onSide ? x + (Math.random() < 0.5 ? 6 : width - 10) : x + random(6, width - 10);
-    const chipY = onSide ? y + random(6, height - 10) : y + (Math.random() < 0.5 ? 6 : height - 10);
+    const onSide = chance() < 0.5;
+    const chipX = onSide ? x + (chance() < 0.5 ? 6 : width - 10) : x + random(6, width - 10);
+    const chipY = onSide ? y + random(6, height - 10) : y + (chance() < 0.5 ? 6 : height - 10);
     surface.colour.fillStyle = paint ? "rgba(120, 122, 125, 0.6)" : "rgba(150, 150, 145, 0.22)";
     surface.colour.fillRect(chipX, chipY, random(1, 5), random(1, 4));
     surface.rough.fillStyle = grey(0.3);
     surface.rough.fillRect(chipX, chipY, 3, 3);
   }
 
-  if (Math.random() < 0.65) {
+  if (chance() < 0.65) {
     [
       [x + 15, y + 15],
       [x + width - 15, y + 15],
@@ -279,7 +293,7 @@ const drawPanel = (surface, x, y, width, height) => {
     ].forEach(([screwX, screwY]) => drawScrew(surface, screwX, screwY, 5));
   }
 
-  const feature = Math.random();
+  const feature = chance();
   if (feature < 0.16 && width > 140 && height > 90) drawVents(surface, x, y, width, height);
   else if (feature < 0.46 && width > 170) {
     drawStencil(surface, pick(STENCILS), x + 22, y + random(26, Math.max(30, height - 50)), Math.round(random(18, 28)));
@@ -290,7 +304,7 @@ const drawPanel = (surface, x, y, width, height) => {
 
 const splitPanels = (surface, x, y, width, height, depth) => {
   const small = width < 190 && height < 190;
-  if (depth > 3 || small || (depth > 1 && Math.random() < 0.25)) {
+  if (depth > 3 || small || (depth > 1 && chance() < 0.25)) {
     drawPanel(surface, x, y, width, height);
     return;
   }
@@ -319,10 +333,10 @@ export const createHullMaps = () => {
 
 const brush = (surface, strokes) => {
   for (let stroke = 0; stroke < strokes; stroke += 1) {
-    const x = Math.random() * surface.size;
-    const y = Math.random() * surface.size;
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
     const length = random(60, 520);
-    const light = Math.random() < 0.5;
+    const light = chance() < 0.5;
     line(
       surface.colour,
       x,
@@ -457,8 +471,8 @@ export const createSmudgeTexture = () => {
   context.fillStyle = "#000";
   context.fillRect(0, 0, size, size);
   for (let blotch = 0; blotch < 40; blotch += 1) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
+    const x = chance() * size;
+    const y = chance() * size;
     const radius = random(15, 130);
     const smear = context.createRadialGradient(x, y, 0, x, y, radius);
     smear.addColorStop(0, `rgba(255, 255, 255, ${random(0.04, 0.16)})`);
@@ -467,8 +481,8 @@ export const createSmudgeTexture = () => {
     context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
   for (let streak = 0; streak < 18; streak += 1) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
+    const x = chance() * size;
+    const y = chance() * size;
     context.strokeStyle = `rgba(255, 255, 255, ${random(0.03, 0.08)})`;
     context.lineWidth = random(2, 9);
     context.beginPath();
@@ -497,8 +511,8 @@ export const createPlateTexture = (lines) => {
   context.fillStyle = "#6d6f72";
   context.fillRect(0, 0, 256, 96);
   for (let stroke = 0; stroke < 300; stroke += 1) {
-    const y = Math.random() * 96;
-    line(context, 0, y, 256, y, `rgba(${Math.random() < 0.5 ? "255, 255, 255" : "0, 0, 0"}, 0.05)`, 1);
+    const y = chance() * 96;
+    line(context, 0, y, 256, y, `rgba(${chance() < 0.5 ? "255, 255, 255" : "0, 0, 0"}, 0.05)`, 1);
   }
   context.font = "bold 22px Arial, sans-serif";
   context.textAlign = "center";
@@ -540,6 +554,31 @@ export const createPaperTexture = () => {
   return toTexture(canvas);
 };
 
+export const createStickerTexture = (src) => {
+  const size = 512;
+  const edge = 14;
+  const corner = 70;
+  const { canvas, context } = createCanvas(size);
+  const texture = toTexture(canvas);
+  const art = new Image();
+
+  context.fillStyle = "#ece6d8";
+  context.beginPath();
+  context.roundRect(0, 0, size, size, corner + edge);
+  context.fill();
+  context.fillStyle = "#17121f";
+  context.beginPath();
+  context.roundRect(edge, edge, size - edge * 2, size - edge * 2, corner);
+  context.fill();
+
+  art.onload = () => {
+    context.drawImage(art, 40, 28, 432, 432);
+    texture.needsUpdate = true;
+  };
+  art.src = src;
+  return texture;
+};
+
 export const createMugTexture = () => {
   const { canvas, context } = createCanvas(512, 200);
   const emblem = 317;
@@ -570,7 +609,7 @@ export const createMugTexture = () => {
 
   for (let chip = 0; chip < 9; chip += 1) {
     const x = random(0, 512);
-    const y = Math.random() < 0.5 ? random(0, 14) : random(20, 196);
+    const y = chance() < 0.5 ? random(0, 14) : random(20, 196);
     const radius = random(2, 7);
     circle(context, x, y, radius + 2, "rgba(120, 62, 22, 0.55)");
     circle(context, x, y, radius, "#161412");
@@ -653,8 +692,8 @@ const jacket = (surface) => {
   surface.colour.fillStyle = "#a8a8a8";
   surface.colour.fillRect(0, size * 0.16, size, size * 0.05);
   for (let mark = 0; mark < 40; mark += 1) {
-    const y = Math.random() * size;
-    const x = Math.random() * size;
+    const y = chance() * size;
+    const x = chance() * size;
     line(surface.colour, x, y, x + random(10, 60), y, "rgba(255, 255, 255, 0.08)", 1);
     line(surface.rough, x, y, x + random(10, 60), y, "rgba(255, 255, 255, 0.2)", 1);
   }
@@ -684,7 +723,7 @@ export const createTagTexture = (text, background) => {
   context.fillStyle = "#151515";
   context.fillText(text, 88, 34);
   for (let smear = 0; smear < 14; smear += 1) {
-    circle(context, Math.random() * 160, Math.random() * 64, random(4, 16), "rgba(60, 40, 20, 0.08)");
+    circle(context, chance() * 160, chance() * 64, random(4, 16), "rgba(60, 40, 20, 0.08)");
   }
 
   return toTexture(canvas);
@@ -706,8 +745,8 @@ export const createCalculatorFace = ({ width, height, screen, keys }) => {
   context.fillStyle = "#202125";
   context.fillRect(0, 0, canvas.width, canvas.height);
   for (let grain = 0; grain < 2400; grain += 1) {
-    context.fillStyle = Math.random() < 0.5 ? "rgba(255, 255, 255, 0.025)" : "rgba(0, 0, 0, 0.05)";
-    context.fillRect(Math.random() * canvas.width, Math.random() * canvas.height, 2, 2);
+    context.fillStyle = chance() < 0.5 ? "rgba(255, 255, 255, 0.025)" : "rgba(0, 0, 0, 0.05)";
+    context.fillRect(chance() * canvas.width, chance() * canvas.height, 2, 2);
   }
 
   const bezel = { x: toX(screen.x - screen.width / 2 - 0.004), y: toY(screen.z - screen.height / 2 - 0.004) };
@@ -719,7 +758,7 @@ export const createCalculatorFace = ({ width, height, screen, keys }) => {
   context.font = "bold 30px Arial, sans-serif";
   context.textBaseline = "middle";
   context.fillStyle = "#b9bcc2";
-  context.fillText("PRISMA", toX(-width / 2 + 0.005), toY(-height / 2 + 0.0055));
+  context.fillText("PRISMA-TECH", toX(-width / 2 + 0.005), toY(-height / 2 + 0.0055));
   context.font = "16px Arial, sans-serif";
   context.fillStyle = "#8a8d93";
   context.fillText("DX-81  GRAPHIC NAV CALC", toX(-width / 2 + 0.005), toY(-height / 2 + 0.0095));
@@ -731,7 +770,7 @@ export const createCalculatorFace = ({ width, height, screen, keys }) => {
     line(context, solar.x + (solar.width * cell) / 4, solar.y, solar.x + (solar.width * cell) / 4, solar.y + solar.height, "#1c1218", 3);
   }
   for (let streak = 0; streak < 6; streak += 1) {
-    const y = solar.y + Math.random() * solar.height;
+    const y = solar.y + chance() * solar.height;
     line(context, solar.x, y, solar.x + solar.width, y, "rgba(150, 110, 140, 0.18)", 1);
   }
 
@@ -753,8 +792,8 @@ export const createCalculatorFace = ({ width, height, screen, keys }) => {
   });
 
   for (let scuff = 0; scuff < 30; scuff += 1) {
-    const x = Math.random() * canvas.width;
-    const y = Math.random() * canvas.height;
+    const x = chance() * canvas.width;
+    const y = chance() * canvas.height;
     line(context, x, y, x + random(-30, 30), y + random(-8, 8), "rgba(255, 255, 255, 0.05)", 1);
   }
 
@@ -791,7 +830,7 @@ export const createKeyLegends = (keys) => {
 };
 
 const makeReadoutRow = () => {
-  const value = Math.random() < 0.5 ? random(0, 999).toFixed(1) : `0x${Math.floor(random(4096, 65535)).toString(16).toUpperCase()}`;
+  const value = chance() < 0.5 ? random(0, 999).toFixed(1) : `0x${Math.floor(random(4096, 65535)).toString(16).toUpperCase()}`;
   return `${pick(READOUT_WORDS).padEnd(6)}${value.padStart(7)}  ${pick(READOUT_STATES)}`;
 };
 

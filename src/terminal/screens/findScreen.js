@@ -1,4 +1,4 @@
-import KINDS from "../kinds";
+import KINDS, { numberLabel } from "../kinds";
 import { firstVisible, fit, frame, rule } from "../layout";
 import KEYS from "./keys";
 
@@ -18,9 +18,7 @@ const search = (files, query) => {
 };
 
 const resultRow = ({ file, field, at }, length, width) => {
-  const label = (file.kind === "log" ? `C.${String(file.cycle).padStart(3, "0")}` : KINDS[file.kind].label).padEnd(
-    LABEL_WIDTH,
-  );
+  const label = (file.kind === "log" ? `C.${numberLabel(file.cycle)}` : KINDS[file.kind].label).padEnd(LABEL_WIDTH);
   if (field === "title") {
     const text = fit(file.title, width - LABEL_WIDTH);
     return { text: `${label}${text}`, spans: [{ from: LABEL_WIDTH + at, to: LABEL_WIDTH + at + length, tone: "bright" }] };

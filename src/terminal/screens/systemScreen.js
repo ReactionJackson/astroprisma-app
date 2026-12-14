@@ -6,7 +6,6 @@ import KEYS from "./keys";
 const LEADER = 12;
 const STORAGE_KB = 4096;
 const OPTIONS = [
-  { label: "SET SHIP TIME", action: { type: "ask", field: "time" } },
   { label: "RENAME OPERATOR", action: { type: "ask", field: "name" } },
   { label: "RENAME VESSEL", action: { type: "ask", field: "vessel" } },
   { label: "NAME STAR SYSTEM", action: { type: "ask", field: "system" } },
@@ -20,16 +19,16 @@ const clock = (milliseconds) => {
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 };
 
-const systemScreen = ({ grid, operator, operators, ship, uptime, storage, selected }) => {
+const systemScreen = ({ grid, operator, operators, date, now, uptime, storage, selected }) => {
   const { cols } = grid;
   const narrow = cols < 48;
   const position = operators.findIndex(({ id }) => id === operator.id) + 1;
   const facts = [
-    ["MACHINE", narrow ? "PRISMA NT-64" : "PRISMA NT-64 NAVCOM TERMINAL"],
+    ["MACHINE", narrow ? "PRISMA-TECH NT-64" : "PRISMA-TECH NT-64 NAVCOM"],
     ["FIRMWARE", "NAVCOM/OS 4.1 REV C"],
     ["STORAGE", `${(storage / 1024).toFixed(1)}K OF ${STORAGE_KB}K`],
-    ["CLOCK", "RTC FAULT, SHIP RECKONING"],
-    ["SHIP TIME", `${formatDate(ship, narrow)} ${formatTime(ship)}`],
+    ["CLOCK", "RTC OK · NO EPOCH"],
+    ["SHIP DATE", `${formatDate(date, narrow)} ${formatTime(now)}`],
     ["UPTIME", clock(uptime)],
     ["OPERATOR", `${position} OF ${operators.length}`],
   ];

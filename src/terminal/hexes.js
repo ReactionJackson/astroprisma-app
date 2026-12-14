@@ -37,3 +37,10 @@ export const hexPosition = ({ q, r }) => ({ column: q + RINGS, row: 2 * r + q + 
 export const CHART_ROWS = RINGS * 4 + 1;
 
 export default HEXES;
+
+const hexNumber = (value) => Number.parseInt(String(value ?? ""), 10);
+
+export const placesAt = (files, hex) => {
+  const number = hexNumber(hex);
+  return Number.isNaN(number) ? [] : files.filter((file) => file.kind === "place" && hexNumber(file.hex) === number);
+};

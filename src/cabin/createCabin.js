@@ -8,12 +8,13 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import buildRoom from "./buildRoom";
 import buildSpace from "./buildSpace";
 import { GRAIN_SHADER } from "./spaceShaders";
+import { reseed } from "./textures";
 
 const FOV = 60;
 const EYE = new THREE.Vector3(0, 1.26, 0);
 const MONITOR_DEPTH = 0.5;
 const MONITOR_BODY = 0.42;
-const HEAD_RANGE = { x: 0.007, y: 0.004 };
+const HEAD_RANGE = { x: 0.015, y: 0.008 };
 const HEAD_EASING = 1.4;
 const MAX_PIXEL_RATIO = 1.25;
 const HIDDEN_COVERAGE = 0.9;
@@ -29,12 +30,13 @@ const disposeScene = (scene) =>
     });
   });
 
-const createCabin = (canvas, { onParallax }) => {
+const createCabin = (canvas, { onParallax, sounds }) => {
+  reseed();
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-performance" });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 5000);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = buildRoom();
+  const room = buildRoom({ sounds });
   const space = buildSpace({ position: EYE, direction: room.porthole.position.clone().sub(EYE).normalize() });
   const composer = new EffectComposer(
     renderer,
@@ -93,6 +95,7 @@ const createCabin = (canvas, { onParallax }) => {
       width: (monitor.width * MONITOR_DEPTH) / focal,
       height: (monitor.height * MONITOR_DEPTH) / focal,
       depth: MONITOR_BODY,
+      ceiling: pointAtMonitorDepth(middle, 0, width, height).y - HEAD_RANGE.y,
     });
     renderer.shadowMap.needsUpdate = true;
   };
@@ -122,6 +125,7 @@ const createCabin = (canvas, { onParallax }) => {
   return {
     resize,
     setPointer: (x, y) => target.set(x, y),
+    setTrinkets: room.setTrinkets,
     setPowered: (value) => {
       powered = value;
     },

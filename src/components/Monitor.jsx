@@ -169,7 +169,7 @@ const pressable = css`
   }
 `;
 
-const SoundSwitch = styled.button`
+const SoundSwitch = styled.span`
   ${pressable}
   display: flex;
   flex-shrink: 0;
@@ -197,7 +197,7 @@ const Led = styled.span`
     box-shadow 0.2s ease;
 `;
 
-const PowerButton = styled.button`
+const PowerButton = styled.span`
   ${pressable}
   display: grid;
   flex-shrink: 0;
@@ -208,7 +208,7 @@ const PowerButton = styled.button`
 `;
 
 // Main Component:
-const Monitor = ({ ref, powered, muted, onPower, onMute, children }) => (
+const Monitor = ({ ref, powered, children }) => (
   <Casing ref={ref}>
     <Bezel>
       <Tube $powered={powered}>
@@ -218,13 +218,13 @@ const Monitor = ({ ref, powered, muted, onPower, onMute, children }) => (
     </Bezel>
     <Controls>
       <Screw />
-      <Badge>PRISMA</Badge>
+      <Badge>PRISMA-TECH</Badge>
       <Grille />
-      <SoundSwitch type="button" onClick={onMute} aria-pressed={!muted} aria-label="Sound">
+      <SoundSwitch aria-hidden="true">
         SND
-        <Led $on={powered && !muted} $size="6px" />
+        <Led $on={powered} $size="6px" />
       </SoundSwitch>
-      <PowerButton type="button" onClick={onPower} aria-pressed={powered} aria-label="Power">
+      <PowerButton aria-hidden="true">
         <Led $on={powered} $size="10px" />
       </PowerButton>
       <Screw />

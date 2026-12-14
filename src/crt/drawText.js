@@ -2,7 +2,9 @@ import FONT from "./font";
 import { drawGlyph, isGlyph } from "./glyphs";
 
 const BASELINE_OFFSET = 0.04;
-const TONES = { dim: "#6c6c6c", normal: "#c4c4c4", bright: "#ffffff", placeholder: "#555555" };
+const TONES = { dim: "#6c6c6c", normal: "#c4c4c4", bright: "#ffffff", link: "#ffffff", placeholder: "#555555" };
+const LINK_GLOW = 0.45;
+const LINK_UNDERLINE = "rgba(255, 255, 255, 0.55)";
 const BAR = "#b8b8b8";
 
 const ARROW = [
@@ -76,6 +78,19 @@ const drawInked = (context, text, x, y, layout) => {
   );
 };
 
+const drawLink = (context, character, x, y, layout) => {
+  const { charWidth, lineHeight, fontSize, scale } = layout;
+
+  context.save();
+  context.fillStyle = TONES.link;
+  context.shadowColor = TONES.link;
+  context.shadowBlur = fontSize * scale * LINK_GLOW;
+  drawCharacter(context, character, x, y, layout, false);
+  context.restore();
+  context.fillStyle = LINK_UNDERLINE;
+  context.fillRect(x, y + lineHeight * 0.9, charWidth + 0.5, Math.max(1, fontSize * 0.05));
+};
+
 export const drawPointer = (context, { lineHeight }, pointer) => {
   if (!pointer) return;
 
@@ -119,6 +134,10 @@ const drawLine = (context, layout, line, row, visible) => {
         context.fillStyle = BAR;
         context.fillRect(cellX, y, charWidth + 0.5, lineHeight);
         drawInked(context, character, cellX, y, layout);
+        return;
+      }
+      if (tone === "link") {
+        drawLink(context, character, cellX, y, layout);
         return;
       }
       context.fillStyle = TONES[tone];

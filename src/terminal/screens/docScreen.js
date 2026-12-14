@@ -1,11 +1,14 @@
 import { formatDate, formatTime } from "../calendar";
-import KINDS from "../kinds";
+import { placesAt } from "../hexes";
+import KINDS, { NUMBER_FIELDS, NUMBER_LENGTH, numberLabel } from "../kinds";
 import { findReferences } from "../links";
 import { fit, frame } from "../layout";
 import wrapText, { locateCaret } from "../wrapText";
 import KEYS from "./keys";
 
-const cycleLabel = (cycle) => String(cycle).padStart(3, "0");
+// Constants:
+const FILE_HINT = { key: "SELECT ↵", label: "FILE NAME", action: { type: "none" } };
+const FILE_KEY = { key: "↵", label: "FILE THIS NAME", action: { type: "fileName" } };
 
 const highlightFor = ({ text, start }, selection) => {
   const end = start + text.length;
@@ -20,27 +23,45 @@ const linkSpans = (line, links) =>
     .map(({ from, to, id }) => ({
       from: Math.max(0, from - line.start),
       to: Math.min(line.text.length, to - line.start),
-      tone: "bright",
+      tone: "link",
       action: { type: "open", id, link: true },
     }));
 
-const metaLine = ({ file, field, cols }) => {
-  if (file.kind !== "log") {
-    const text = `${KINDS[file.kind].label} · FILED ${formatDate(file.date, cols < 48)}`;
-    return { line: { text: fit(text, cols), tone: "dim" } };
-  }
+const metaLine = ({ file, files, field, cols }) => {
+  const narrow = cols < 48;
+  const isLog = file.kind === "log";
+  const spans = [];
+  const fieldStarts = {};
+  let text = "";
 
-  const prefix = `${cols < 48 ? "C." : "CYCLE "}${cycleLabel(file.cycle)} · HEX `;
-  const hex = field === "hex" ? file.hex : file.hex || "--";
-  const text = `${prefix}${hex.padEnd(2)} · ${formatDate(file.date, cols < 48)} · ${formatTime(file.date)}`;
-  return {
-    line: {
-      text: fit(text, cols),
-      tone: "dim",
-      spans: [{ from: prefix.length - 4, to: prefix.length + 2, action: { type: "field", field: "hex" }, tone: "normal" }],
-    },
-    hexCol: prefix.length,
+  const add = (piece, span) => {
+    if (span) spans.push({ from: text.length, to: text.length + piece.length, ...span });
+    text += piece;
   };
+  const addNumber = (name, label) => {
+    add(label);
+    fieldStarts[name] = text.length;
+    const value = name === field ? String(file[name] ?? "").padEnd(NUMBER_LENGTH) : numberLabel(file[name]);
+    add(value, { tone: "normal", action: { type: "field", field: name } });
+  };
+
+  if (isLog) addNumber("cycle", narrow ? "C." : "CYC ");
+  else add(KINDS[file.kind].label);
+
+  if (KINDS[file.kind].fields.includes("hex")) {
+    add(" · ");
+    addNumber("hex", "HEX ");
+    const [place] = file.kind === "place" ? [] : placesAt(files, file.hex);
+    if (place) {
+      add(" (");
+      add(place.title, { tone: "link", action: { type: "open", id: place.id, link: true } });
+      add(")");
+    }
+  }
+  add(` · ${isLog ? "" : "FILED "}${formatDate(file.date, narrow)}`);
+  if (isLog && !narrow) add(` · ${formatTime(file.createdAt)}`);
+
+  return { line: { text: fit(text, cols), tone: "dim", spans }, fieldStarts };
 };
 
 const namedIn = (file, files, linker) => {
@@ -51,17 +72,16 @@ const namedIn = (file, files, linker) => {
 const referenceLine = ({ file, files, linker, cols }) => {
   const isLog = file.kind === "log";
   const references = isLog ? namedIn(file, files, linker) : findReferences(files, linker, file.id);
-  const label = isLog ? "NAMED    " : "SEEN IN  ";
-  if (!references.length) return { text: fit(`${label}${isLog ? "NONE ON FILE · ^K FILES A NAME" : "NOTHING YET"}`, cols), tone: "dim" };
+  if (!references.length) return null;
 
   const spans = [];
-  let text = label;
+  let text = isLog ? "MENTIONS  " : "SEEN IN   ";
   references.forEach((reference, index) => {
-    const name = reference.kind === "log" ? `CYCLE ${cycleLabel(reference.cycle)}` : reference.title || "UNTITLED";
+    const name = reference.kind === "log" ? `CYC ${numberLabel(reference.cycle)}` : reference.title || "UNTITLED";
     const piece = `${index ? " · " : ""}${name}`;
     if (text.length + piece.length > cols - 4) return;
     const from = text.length + (index ? 3 : 0);
-    spans.push({ from, to: from + name.length, tone: "normal", action: { type: "open", id: reference.id } });
+    spans.push({ from, to: from + name.length, tone: "link", action: { type: "open", id: reference.id } });
     text += piece;
   });
   const hidden = references.length - spans.length;
@@ -69,7 +89,7 @@ const referenceLine = ({ file, files, linker, cols }) => {
   return { text, tone: "dim", spans };
 };
 
-const docScreen = ({ grid, view, file, files, linker, selection }) => {
+const docScreen = ({ grid, view, file, files, linker, selection, candidate }) => {
   const { cols, rows } = grid;
   const { field } = view;
   const kind = KINDS[file.kind];
@@ -77,11 +97,12 @@ const docScreen = ({ grid, view, file, files, linker, selection }) => {
   const caret = selection.backward ? selection.start : selection.end;
   const highlight = (line, lineField) =>
     hasSelection && lineField === field ? highlightFor(line, selection) : undefined;
-  const meta = metaLine({ file, field, cols });
+  const meta = metaLine({ file, files, field, cols });
   const body = [meta.line];
   const titleLines = wrapText(file.title || (field === "title" ? "" : "UNTITLED"), cols);
   const titleLinks = linker(file.title, file.id);
   const titleRow = body.length;
+  const references = referenceLine({ file, files, linker, cols });
 
   titleLines.forEach((line) => {
     body.push({
@@ -93,7 +114,7 @@ const docScreen = ({ grid, view, file, files, linker, selection }) => {
       edit: { field: "title", start: line.start, length: line.text.length },
     });
   });
-  body.push(referenceLine({ file, files, linker, cols }));
+  if (references) body.push(references);
   body.push({ text: "" });
 
   const bodyRow = body.length;
@@ -113,13 +134,13 @@ const docScreen = ({ grid, view, file, files, linker, selection }) => {
   });
 
   const titleCaret = locateCaret(titleLines, caret);
-  const cursors = {
-    title: { row: titleRow + titleCaret.line, col: titleCaret.col },
-    body: { row: bodyRow + bodyCaret.line - first, col: bodyCaret.col },
-    hex: { row: 0, col: meta.hexCol + Math.min(caret, 2) },
-  };
+  const cursor = NUMBER_FIELDS.includes(field)
+    ? { row: 0, col: meta.fieldStarts[field] + Math.min(caret, NUMBER_LENGTH) }
+    : field === "title"
+      ? { row: titleRow + titleCaret.line, col: titleCaret.col }
+      : { row: bodyRow + bodyCaret.line - first, col: bodyCaret.col };
   const words = file.body.split(/\s+/).filter(Boolean).length;
-  const name = file.kind === "log" ? `CYCLE ${cycleLabel(file.cycle)}` : file.title || "UNTITLED";
+  const name = file.kind === "log" ? `CYC ${numberLabel(file.cycle)}` : file.title || "UNTITLED";
 
   return {
     ...frame({
@@ -127,8 +148,8 @@ const docScreen = ({ grid, view, file, files, linker, selection }) => {
       title: fit(`${file.kind === "log" ? "LOG" : kind.folder} ▸ ${name}`, cols - 12),
       info: `${words} WORD${words === 1 ? "" : "S"}`,
       body,
-      keys: [KEYS.back, KEYS.file, KEYS.find, ...(file.kind === "log" ? [KEYS.field] : [])],
-      cursor: hasSelection ? null : cursors[field],
+      keys: [KEYS.back, candidate ? FILE_KEY : FILE_HINT, KEYS.find, KEYS.field],
+      cursor: hasSelection ? null : cursor,
     }),
     items: [],
     bodyRow: bodyRow + 1,

@@ -8,6 +8,7 @@ import {
   buildMug,
   buildNotepad,
   buildScreen,
+  buildSticker,
   buildSwitchPanel,
   buildVent,
   glowing,
@@ -18,9 +19,11 @@ import {
   createDotTexture,
   createHullMaps,
   createSmudgeTexture,
+  chance,
   pick,
   random,
 } from "./textures";
+import createTrinkets from "./trinkets";
 
 const toRadians = THREE.MathUtils.degToRad;
 
@@ -86,6 +89,7 @@ const DESK_PROPS = [
   { build: buildNotepad, x: -0.5, z: -0.52, turn: 0.7 },
   { build: buildMug, x: -0.4, z: -0.62, turn: Math.PI - 0.3 },
   { build: buildCalculator, x: 0.43, z: -0.6, turn: -0.4 },
+  { build: buildSticker, x: 0.34, z: -0.52, turn: -0.2 },
   { build: buildCommUnit, x: 0.57, z: -0.78, turn: -0.65 },
 ];
 
@@ -94,8 +98,8 @@ const polar = (degrees, radius, y = 0) =>
 
 const tiled = (geometry, width, height) => {
   const uv = geometry.attributes.uv;
-  const offsetX = Math.random();
-  const offsetY = Math.random();
+  const offsetX = chance();
+  const offsetY = chance();
   for (let index = 0; index < uv.count; index += 1) {
     uv.setXY(index, uv.getX(index) * width + offsetX, uv.getY(index) * height + offsetY);
   }
@@ -249,7 +253,7 @@ const buildMonitorBody = (materials) => {
 };
 
 const buildDust = () => {
-  const base = Float32Array.from({ length: DUST_COUNT * 3 }, Math.random);
+  const base = Float32Array.from({ length: DUST_COUNT * 3 }, chance);
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(DUST_COUNT * 3), 3);
   const points = new THREE.Points(
@@ -287,7 +291,7 @@ const buildDust = () => {
   return { points, update };
 };
 
-const buildRoom = () => {
+const buildRoom = ({ sounds }) => {
   const group = new THREE.Group();
   const materials = createMaterials();
   const facets = createFacets();
@@ -484,6 +488,7 @@ const buildRoom = () => {
   desk.add(...buildDeskCables(materials, ports));
 
   const dust = buildDust();
+  const trinkets = createTrinkets({ porthole: facets[PORTHOLE_FACET].holder, sounds });
 
   group.add(
     ...facets.map(({ holder }) => holder),
@@ -497,6 +502,7 @@ const buildRoom = () => {
     floor,
     desk,
     monitorBody,
+    trinkets.shelf,
     dust.points,
     windowLight,
     windowLight.target,
@@ -518,13 +524,14 @@ const buildRoom = () => {
     object.receiveShadow = true;
   });
 
-  const placeMonitor = ({ centre, base, width, height, depth }) => {
+  const placeMonitor = ({ centre, base, width, height, depth, ceiling }) => {
     desk.position.y = base.y;
     monitorBody.position.set(centre.x, centre.y - height * 0.04, centre.z - 0.002);
     monitorBody.scale.set(width * 0.92, height * 0.92, depth);
     monitorLight.position.set(centre.x, centre.y, centre.z + 0.03);
     monitorLight.target.position.set(centre.x, base.y, centre.z + 0.6);
     monitorSpill.position.set(centre.x, centre.y - height * 0.1, centre.z + 0.06);
+    trinkets.placeShelf({ x: centre.x, y: centre.y + height / 2, z: centre.z, width, headroom: ceiling - centre.y - height / 2 });
   };
 
   let nextBlink = 0;
@@ -538,6 +545,7 @@ const buildRoom = () => {
     });
     gauges.forEach((gauge) => gauge.update(time));
     dust.update(time);
+    trinkets.update(time);
 
     monitorLight.intensity = glow * MONITOR_INTENSITY * (0.96 + Math.random() * 0.04);
     monitorSpill.intensity = (monitorLight.intensity / MONITOR_INTENSITY) * SPILL_INTENSITY;
@@ -552,7 +560,7 @@ const buildRoom = () => {
     ledMesh.instanceColor.needsUpdate = true;
   };
 
-  return { group, placeMonitor, update, porthole: { position: portholeCentre } };
+  return { group, placeMonitor, update, setTrinkets: trinkets.show, porthole: { position: portholeCentre } };
 };
 
 export default buildRoom;

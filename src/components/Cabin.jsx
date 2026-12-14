@@ -12,7 +12,7 @@ const Canvas = styled.canvas`
 `;
 
 // Main Component:
-const Cabin = ({ powered, monitorRef }) => {
+const Cabin = ({ powered, monitorRef, sounds, trinkets }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const cabinRef = useRef(null);
@@ -24,7 +24,7 @@ const Cabin = ({ powered, monitorRef }) => {
     const handleParallax = (x, y) => {
       monitor.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
     };
-    const cabin = createCabin(canvas, { onParallax: handleParallax });
+    const cabin = createCabin(canvas, { onParallax: handleParallax, sounds });
     const resize = () => {
       if (!canvas.clientWidth || !canvas.clientHeight) return;
       cabin.resize(canvas.clientWidth, canvas.clientHeight, {
@@ -50,11 +50,15 @@ const Cabin = ({ powered, monitorRef }) => {
       cabin.destroy();
       cabinRef.current = null;
     };
-  }, [monitorRef]);
+  }, [monitorRef, sounds]);
 
   useEffect(() => {
     cabinRef.current?.setPowered(powered);
   }, [powered]);
+
+  useEffect(() => {
+    cabinRef.current?.setTrinkets(trinkets);
+  }, [trinkets]);
 
   // Render:
   return <Canvas ref={canvasRef} />;

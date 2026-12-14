@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import stickerArt from "../assets/astroprisma-compatible.png";
 import {
+  chance,
   createCalculatorFace,
   createGaugeFace,
   createKeyLegends,
@@ -9,6 +11,7 @@ import {
   createPaperTexture,
   createPlateTexture,
   createScreen,
+  createStickerTexture,
   GAUGE_START,
   GAUGE_SWEEP,
   random,
@@ -17,6 +20,7 @@ import {
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const UNIT = new THREE.Vector3(1, 1, 1);
 const CALCULATOR = { width: 0.092, height: 0.012, length: 0.162 };
+const STICKER_SIZE = 0.065;
 const FACE = { width: 0.084, length: 0.154 };
 const CALCULATOR_SCREEN = { x: 0, z: -0.043, width: 0.068, height: 0.034 };
 const KEY_PITCH = { x: 0.0164, z: 0.0124 };
@@ -181,7 +185,7 @@ export const buildSwitchPanel = (lines, count, materials) => {
 
   for (let index = 0; index < count; index += 1) {
     const x = (index - (count - 1) / 2) * 0.045;
-    const up = Math.random() < 0.6;
+    const up = chance() < 0.6;
     const lever = mesh(
       new THREE.CylinderGeometry(0.0022, 0.0032, 0.03, 8).translate(0, 0.015, 0),
       materials.chrome,
@@ -279,6 +283,28 @@ export const buildNotepad = (materials) => {
     mesh(new THREE.BoxGeometry(0.07, 0.008, 0.024), materials.chrome, 0, 0.008, -0.096),
     pen,
   );
+  return group;
+};
+
+export const buildSticker = () => {
+  const group = new THREE.Group();
+  const sticker = mesh(
+    new THREE.PlaneGeometry(STICKER_SIZE, STICKER_SIZE).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({
+      map: createStickerTexture(stickerArt),
+      roughness: 0.4,
+      alphaTest: 0.5,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }),
+    0,
+    0.0004,
+    0,
+  );
+
+  sticker.userData.noShadow = true;
+  sticker.receiveShadow = true;
+  group.add(sticker);
   return group;
 };
 

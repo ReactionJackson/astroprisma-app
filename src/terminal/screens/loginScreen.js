@@ -1,4 +1,5 @@
 import { formatDate, formatTime } from "../calendar";
+import { numberLabel } from "../kinds";
 import { boxed, fit, frame, indentOf, spread } from "../layout";
 import KEYS from "./keys";
 
@@ -10,7 +11,8 @@ const LOGO = [
   "         ▀▀▀▀▀▀▀▀▀·······",
 ];
 const LOGO_WIDTH = 25;
-const BRAND = "P R I S M A   S Y S T E M S";
+const BRAND = "P R I S M A - T E C H   S Y S T E M S";
+const SHORT_BRAND = "PRISMA-TECH SYSTEMS";
 const FORM = [
   { label: "NAME", hint: "THE NAME YOU ANSWER TO OUT HERE." },
   { label: "VESSEL", hint: "WHAT YOU CALL YOUR SHIP. RETURN TO SKIP." },
@@ -19,13 +21,14 @@ const FORM = [
 export const WELCOME_MS = { created: 3200, returning: 1700 };
 
 const header = (cols, room) => {
-  if (room < LOGO.length + 4) return [{ text: BRAND, align: "center", tone: "bright" }, { text: "" }];
+  const brand = { text: cols < BRAND.length ? SHORT_BRAND : BRAND, align: "center", tone: "bright" };
+  if (room < LOGO.length + 4) return [brand, { text: "" }];
 
   const indent = " ".repeat(indentOf(LOGO_WIDTH, cols));
   return [
     ...LOGO.map((row) => ({ text: `${indent}${row}`, tone: "bright" })),
     { text: "" },
-    { text: BRAND, align: "center", tone: "bright" },
+    brand,
     { text: "" },
   ];
 };
@@ -36,7 +39,7 @@ const selectBody = ({ grid, operators, selected }) => {
   const rows = [
     ...operators.map((operator, index) => {
       const cycle = operator.cycles;
-      const right = `${operator.vessel || "NO VESSEL"}${cycle ? `  C.${String(cycle).padStart(3, "0")}` : ""}`;
+      const right = `${operator.vessel || "NO VESSEL"}${cycle ? `  C.${numberLabel(cycle)}` : ""}`;
       return {
         text: inner < 30 ? operator.name : spread(operator.name, right, inner),
         action: { type: "login", id: operator.id },
@@ -73,19 +76,19 @@ const formBody = ({ grid, view, draft }) => {
   };
 };
 
-const welcomeBody = ({ grid, view, operator, elapsed, ship, lastLog }) => {
+const welcomeBody = ({ grid, view, operator, elapsed, date, now, lastLog }) => {
   const steps = view.returning
     ? [
         { at: 0, text: `WELCOME BACK, ${operator.name}.`, tone: "bright" },
         { at: 350, text: "" },
-        { at: 450, text: `SHIP CLOCK RESUMED  ${formatDate(ship, true)} ${formatTime(ship)}`, tone: "dim" },
-        { at: 700, text: lastLog ? `LAST ENTRY  CYCLE ${String(lastLog.cycle).padStart(3, "0")}` : "LOG IS EMPTY", tone: "dim" },
+        { at: 450, text: `SHIP DATE   ${formatDate(date, true)} ${formatTime(now)}`, tone: "dim" },
+        { at: 700, text: lastLog ? `LAST ENTRY  CYC ${numberLabel(lastLog.cycle)}` : "LOG IS EMPTY", tone: "dim" },
       ]
     : [
         { at: 0, text: "CREATING OPERATOR VOLUME ...... OK" },
         { at: 500, text: "SEALING LOG TO OPERATOR ....... OK" },
-        { at: 1000, text: "SHIP CLOCK (NO EPOCH) ......... SET" },
-        { at: 1300, text: `    ${formatDate(ship)}  ${formatTime(ship)}`, tone: "dim" },
+        { at: 1000, text: "RECKONING SHIP DATE ........... OK" },
+        { at: 1300, text: `    ${formatDate(date)}  ${formatTime(now)}`, tone: "dim" },
         { at: 1900, text: "" },
         { at: 2100, text: `WELCOME ABOARD, ${operator.name.split(" ")[0]}.`, tone: "bright" },
       ];

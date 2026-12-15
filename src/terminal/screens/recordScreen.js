@@ -1,5 +1,5 @@
 import { placesAt } from "../hexes";
-import KINDS, { FACT_LABELS, NUMBER_FIELDS, NUMBER_LENGTH, numberLabel } from "../kinds";
+import KINDS, { FACT_LABELS, NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
 import { HEADER_ROWS, contentRows, fit, frame, rule } from "../layout";
 import { canScan } from "../scan";
 import wrapText, { locateCaret } from "../wrapText";
@@ -9,7 +9,6 @@ import KEYS from "./keys";
 // Constants:
 const TWO_COLUMN_MIN = 48;
 const COLUMN_GAP = 2;
-const NUMBER_GAP = 3;
 const UNKNOWN_FACTS = ["trade", "faction"];
 const SCAN_KEY = { key: "^S", label: "RESCAN", action: { type: "rescan" } };
 
@@ -28,37 +27,36 @@ const slotRows = (rows, cols) => {
   const leftLabel = labelWidthOf(rows.map(([fact]) => fact));
   const rightLabel = labelWidthOf(rows.map(([, fact]) => fact).filter(Boolean));
 
-  return rows.map(([first, second, third]) => {
-    const split = third ? right + rightLabel + (NUMBER_FIELDS.includes(second) ? NUMBER_LENGTH + NUMBER_GAP : Math.floor((cols - right) / 2)) : cols;
-    return [
-      { fact: first, column: 0, col: 0, width: half, labelWidth: leftLabel, region: [0, right] },
-      ...(second ? [{ fact: second, column: 1, col: right, width: split - right, labelWidth: rightLabel, region: [right, third ? split : Infinity] }] : []),
-      ...(third ? [{ fact: third, column: 1, col: split, width: cols - split, labelWidth: labelWidthOf([third]), region: [split, Infinity] }] : []),
-    ];
-  });
+  return rows.map(([first, second]) => [
+    { fact: first, column: 0, col: 0, width: half, labelWidth: leftLabel, region: [0, right] },
+    ...(second ? [{ fact: second, column: 1, col: right, width: cols - right, labelWidth: rightLabel, region: [right, Infinity] }] : []),
+  ]);
 };
 
-const numberLines = ({ file, files, fact, focused, labelWidth, caret }) => {
-  const value = focused ? String(file[fact] ?? "").padEnd(NUMBER_LENGTH) : numberLabel(file[fact]);
+const numberLines = ({ file, files, fact, focused, width, labelWidth, caret }) => {
   const [place] = fact === "hex" && file.kind !== "place" && !focused ? placesAt(files, file.hex) : [];
-  const label = { from: 0, to: labelWidth, tone: "dim" };
-  const link = { from: labelWidth, to: labelWidth + value.length, tone: "link", action: { type: "open", id: place?.id, link: true } };
+  const { length } = NUMBERS[fact];
+  const value = focused ? String(file[fact] ?? "").padEnd(length) : (place?.title ?? numberLabel(file[fact], fact));
+  const action = { type: "open", id: place?.id, link: true };
 
   return {
-    lines: [
-      {
-        text: `${FACT_LABELS[fact].padEnd(labelWidth)}${value}`,
-        spans: place ? [label, link] : [label],
-        edit: { field: fact, start: 0, length: NUMBER_LENGTH, from: labelWidth },
-      },
-    ],
-    cursor: focused ? { line: 0, col: labelWidth + Math.min(caret, NUMBER_LENGTH) } : null,
+    lines: wrapText(`${" ".repeat(labelWidth)}${value}`, width).map((line, index) => ({
+      text: index ? line.text : `${FACT_LABELS[fact].padEnd(labelWidth)}${line.text.slice(labelWidth)}`,
+      spans: [
+        ...(index ? [] : [{ from: 0, to: labelWidth, tone: "dim" }]),
+        ...(place ? [{ from: index ? 0 : labelWidth, to: line.text.length, tone: "link", action }] : []),
+      ],
+      edit: index ? undefined : { field: fact, start: 0, length, from: labelWidth },
+    })),
+    cursor: focused ? { line: 0, col: labelWidth + Math.min(caret, length) } : null,
   };
 };
 
-const textLines = ({ file, fact, focused, width, labelWidth, selection, caret }) => {
+const textLines = ({ file, linker, fact, focused, width, labelWidth, selection, caret }) => {
   const value = String(file[fact] ?? "");
-  const wrapped = wrapText(`${" ".repeat(labelWidth)}${value || (focused ? "" : placeholderFor(fact))}`, width);
+  const padded = `${" ".repeat(labelWidth)}${value || (focused ? "" : placeholderFor(fact))}`;
+  const wrapped = wrapText(padded, width);
+  const links = value && fact !== "title" ? linker(padded, file.id) : [];
   const shifted = { start: selection.start + labelWidth, end: selection.end + labelWidth };
   const at = focused ? locateCaret(wrapped, caret + labelWidth) : null;
 
@@ -68,7 +66,7 @@ const textLines = ({ file, fact, focused, width, labelWidth, selection, caret })
       return {
         text: index ? line.text : `${FACT_LABELS[fact].padEnd(labelWidth)}${line.text.slice(labelWidth)}`,
         tone: value ? (fact === "title" ? "bright" : "normal") : "dim",
-        spans: index ? [] : [{ from: 0, to: labelWidth, tone: "dim" }],
+        spans: [...(index ? [] : [{ from: 0, to: labelWidth, tone: "dim" }]), ...linkSpans(line, links)],
         highlight: focused && selection.start !== selection.end ? highlightFor(line, shifted) : undefined,
         edit: {
           field: fact,
@@ -126,7 +124,7 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate })
     const cells = row.map((slot) => {
       const focused = slot.fact === field;
       const build = NUMBER_FIELDS.includes(slot.fact) ? numberLines : textLines;
-      return { ...slot, ...build({ file, files, fact: slot.fact, focused, width: slot.width, labelWidth: slot.labelWidth, selection, caret }) };
+      return { ...slot, ...build({ file, files, linker, fact: slot.fact, focused, width: slot.width, labelWidth: slot.labelWidth, selection, caret }) };
     });
     cells.forEach((cell) => {
       if (cell.cursor) cursor = { row: body.length + cell.cursor.line, col: cell.col + cell.cursor.col };
@@ -152,16 +150,15 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate })
     });
   });
   if (field === "body") cursor = { row: bodyTop + bodyCaret.line - first, col: bodyCaret.col };
-  const words = file.body.split(/\s+/).filter(Boolean).length;
 
   return {
     ...frame({
       grid,
       title: fit(`${kind.folder} ▸ ${file.title || "UNTITLED"}`, cols - 12),
-      info: `${words} WORD${words === 1 ? "" : "S"}`,
       body,
       keys: [KEYS.back, candidate ? FILE_KEY : canScan(file.kind, field) ? SCAN_KEY : FILE_HINT, KEYS.find, KEYS.field],
       cursor: hasSelection ? null : cursor,
+      scrollbar: { top: bodyTop, rows: space, first, total: bodyLines.length },
     }),
     items: [],
     bodyRow: bodyTop + HEADER_ROWS,

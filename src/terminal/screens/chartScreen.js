@@ -1,4 +1,4 @@
-import HEXES, { CHART_ROWS, LAST_HEX, RING_NAMES, hexPosition, placesAt, toHex } from "../hexes";
+import HEXES, { CHART_ROWS, hexPosition, placesAt, toHex } from "../hexes";
 import { HEADER_ROWS, contentRows, firstVisible, fit, frame, pad, rule } from "../layout";
 import KEYS from "./keys";
 
@@ -7,6 +7,7 @@ const MIN_LEGEND_WIDTH = 16;
 const LABEL_WIDTH = 4;
 const ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const MOVE_KEY = { key: "↑↓←→", label: "MOVE", action: { type: "none" } };
+const KEY_ROW = { text: "## PLACE", tone: "dim", spans: [{ from: 0, to: 2, tone: "bright" }] };
 
 const two = (number) => String(number).padStart(2, "0");
 
@@ -31,7 +32,7 @@ const neighbour = (hex, key) => {
   return (hexAt(target, row + first) ?? hexAt(target, row - first))?.number;
 };
 
-const chartRows = ({ stride, visited, current, cursor, placed }) => {
+const chartRows = ({ stride, cursor, placed }) => {
   const width = 7 * stride;
   const rows = Array.from({ length: CHART_ROWS }, () => ({ text: " ".repeat(width), spans: [] }));
 
@@ -42,11 +43,10 @@ const chartRows = ({ stride, visited, current, cursor, placed }) => {
     const line = rows[row];
     const aimed = hex.number === cursor;
     const action = hex.number ? { type: "hex", id: hex.number } : undefined;
-    const tone =
-      hex.number === current ? "inverse" : placed.has(hex.number) ? "bright" : visited.has(hex.number) || !hex.number ? "normal" : "dim";
+    const tone = placed.has(hex.number) ? "bright" : hex.number ? "dim" : "normal";
 
     line.text = `${line.text.slice(0, x)}${aimed ? "[" : " "}${label}${aimed ? "]" : " "}${line.text.slice(x + LABEL_WIDTH)}`;
-    line.spans.push({ from: x + (tone === "inverse" ? 0 : 1), to: x + (tone === "inverse" ? LABEL_WIDTH : 3), tone, action });
+    line.spans.push({ from: x + 1, to: x + 3, tone, action });
     if (aimed) {
       line.spans.push({ from: x, to: x + 1, tone: "bright", action }, { from: x + 3, to: x + LABEL_WIDTH, tone: "bright", action });
     }
@@ -75,25 +75,9 @@ const withLabel = (line, hex, places, stride, width) => {
   };
 };
 
-const keyRows = (narrow) => {
-  const swatch = (from, tone) => ({ from, to: from + 2, tone });
-  if (!narrow) {
-    return [{ text: "## HERE ## PLACE ## LOGGED", tone: "dim", spans: [swatch(0, "inverse"), swatch(8, "bright"), swatch(17, "normal")] }];
-  }
-  return [
-    { text: "## HERE  ## PLACE", tone: "dim", spans: [swatch(0, "inverse"), swatch(9, "bright")] },
-    { text: "## LOGGED", tone: "dim", spans: [swatch(0, "normal")] },
-  ];
-};
-
-const legendRows = ({ operator, current, visited, places, cursor, width }) => {
-  const narrow = width < 26;
-  const ring = current && RING_NAMES[HEXES[current].ring];
-  const here = narrow ? `${two(current)} · ${ring.split(" ")[0]}` : `HEX ${two(current)} · ${ring}`;
+const legendRows = ({ operator, places, cursor, width }) => {
   const rows = [
     { text: fit(operator.system || "UNNAMED SYSTEM", width), tone: "bright" },
-    { text: fit(`HERE  ${current ? here : "UNKNOWN"}`, width), tone: "dim" },
-    { text: fit(narrow ? `SEEN  ${visited.size}/${LAST_HEX}` : `SEEN  ${visited.size} OF ${LAST_HEX} HEXES`, width), tone: "dim" },
     { text: "" },
     { text: rule(width, "PLACES"), tone: "dim" },
   ];
@@ -106,27 +90,24 @@ const legendRows = ({ operator, current, visited, places, cursor, width }) => {
     }),
   );
   if (!places.length) rows.push({ text: fit("NONE RECORDED.", width), tone: "dim" });
-  return [...rows, { text: "" }, ...keyRows(narrow)];
+  return [...rows, { text: "" }, KEY_ROW];
 };
 
 const chartScreen = ({ grid, operator, files, selected, hover }) => {
   const { cols } = grid;
   const stride = cols >= 64 ? 5 : 4;
-  const logs = files.filter(({ kind }) => kind === "log");
-  const visited = new Set(logs.map(({ hex }) => toHex(hex)).filter(Boolean));
-  const current = toHex(logs.at(-1)?.hex);
   const places = files
     .filter(({ kind }) => kind === "place")
     .map((file) => ({ file, hex: toHex(file.hex) }))
     .filter(({ hex }) => hex)
     .sort((a, b) => a.hex - b.hex);
-  const cursor = selected || current || 1;
+  const cursor = selected || 1;
 
   const legendX = 7 * stride + 2;
   const side = cols - legendX >= MIN_LEGEND_WIDTH;
   const space = contentRows(grid);
   const top = side ? firstVisible(hexPosition(HEXES[cursor]).row, CHART_ROWS, space) : 0;
-  const rows = chartRows({ stride, visited, current, cursor, placed: new Set(places.map(({ hex }) => hex)) });
+  const rows = chartRows({ stride, cursor, placed: new Set(places.map(({ hex }) => hex)) });
   const hovered = hover && hexUnder(hover.row - HEADER_ROWS + top, hover.cell, stride);
   const labelled = hovered ?? HEXES[cursor];
   const labelPlaces = placesAt(files, labelled.number);
@@ -136,14 +117,7 @@ const chartScreen = ({ grid, operator, files, selected, hover }) => {
   }
 
   const chart = rows.slice(top, top + space);
-  const legend = legendRows({
-    operator,
-    current,
-    visited,
-    places,
-    cursor,
-    width: side ? cols - legendX : cols,
-  });
+  const legend = legendRows({ operator, places, cursor, width: side ? cols - legendX : cols });
   const body = side
     ? Array.from({ length: Math.max(chart.length, legend.length) }, (_, index) => {
         const left = chart[index] ?? { text: "", spans: [] };
@@ -164,7 +138,6 @@ const chartScreen = ({ grid, operator, files, selected, hover }) => {
     ...frame({
       grid,
       title: "NAV CHART",
-      info: current ? `HEX ${two(current)}` : "",
       body,
       keys: [MOVE_KEY, KEYS.open, KEYS.back],
     }),

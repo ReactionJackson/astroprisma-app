@@ -1,26 +1,24 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { lineColumn, spanAt } from "../crt/drawText";
-import { formatTime } from "../terminal/calendar";
 import { nextDecor } from "../terminal/decor";
 import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange } from "../terminal/editText";
-import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, NUMBER_LENGTH, capNumber, validNumber } from "../terminal/kinds";
+import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, capNumber, validNumber } from "../terminal/kinds";
 import { editAt, editsOf, fit } from "../terminal/layout";
 import { placesAt } from "../terminal/hexes";
 import { createLinker } from "../terminal/links";
 import { collectLine, greeting, martyLine, purchaseLine } from "../terminal/marty";
-import { canScan, scanFact, scanMissing } from "../terminal/scan";
+import { canScan, rescan, scanMissing, settle, settles } from "../terminal/scan";
 import buildScreen, { BOOT_MS, WELCOME_MS } from "../terminal/screens/buildScreen";
 import {
-  DELIVERIES,
+  CART_MAX,
   MAX_IN_FLIGHT,
+  cartLines,
   deliveryById,
-  feeLabel,
+  hourlyStock,
   inFlight,
-  itemById,
   openParcel,
   parcelState,
-  waitLabel,
 } from "../terminal/shop";
 import wrapText, { locateCaret } from "../terminal/wrapText";
 import CrtScreen from "./CrtScreen";
@@ -33,7 +31,6 @@ const TICK_MS = 1000;
 const SHOP_TICK_MS = 100;
 const NOTICE_MS = 8000;
 const CHIRP_GAP_MS = 350;
-const DELIVERY_POPUP_WIDTH = 40;
 const SHOP_VIEWS = ["shop", "order"];
 const FLASH_MS = 2600;
 const TITLE_MAX_LENGTH = 80;
@@ -62,7 +59,7 @@ const nameFrom = (text) => {
   return fits && !text.includes("\n") ? name : null;
 };
 
-const numberValue = (value) => (value === "" ? "" : String(value).padStart(NUMBER_LENGTH, "0"));
+const numberValue = (value, field) => (value === "" ? "" : String(value).padStart(NUMBERS[field].length, "0"));
 
 const storageUsed = () =>
   Object.keys(localStorage)
@@ -101,6 +98,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const [dialog, setDialog] = useState(null);
   const [flash, setFlash] = useState(null);
   const [remark, setRemark] = useState(null);
+  const [cart, setCart] = useState({});
   const [grid, setGrid] = useState(null);
   const [hover, setHover] = useState(null);
   const [now, setNow] = useState(() => Date.now());
@@ -130,6 +128,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     operator,
     files,
     orders,
+    cart,
     remark,
     notice: arrival && "▲ PARCEL IN AIRLOCK · ASTRO-MART",
     file,
@@ -168,7 +167,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const isBody = activeField === "body";
   const inputText = { dialog: dialog?.value, field: fieldText, prompt: entry[promptField], draft }[inputTarget] ?? "";
   const maxLength = isNumber
-    ? NUMBER_LENGTH
+    ? NUMBERS[activeField].length
     : isBody
       ? undefined
       : inputTarget === "dialog"
@@ -245,8 +244,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setSelection(range);
   };
 
-  const enter = (next, nextSelected = 0) => {
-    setHistory((previous) => [...previous, { view, selected, selection }]);
+  const enter = (next, nextSelected = 0, leaving = { view, selected }) => {
+    setHistory((previous) => [...previous, { ...leaving, selection }]);
     setView({ ...next, startedAt: Date.now() });
     setSelected(nextSelected);
     setDraft("");
@@ -263,6 +262,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setDraft("");
     setEntry(BLANK_ENTRY);
     setDialog(null);
+    setCart({});
   };
 
   const enterDoc = (id, field, position) => {
@@ -272,6 +272,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const focusField = (field, position) => {
+    settleFacts();
     setView((current) => ({ ...current, field }));
     select(caretAt(position));
     focusInput();
@@ -294,7 +295,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
     playKey("key");
-    showFlash(`NOTHING FILED AT HEX ${numberValue(number)}`);
+    showFlash(`NOTHING FILED AT HEX ${numberValue(number, "hex")}`);
   };
 
   const goBack = () => {
@@ -326,6 +327,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const leaveDoc = () => {
+    settleFacts();
     if (file.body.trim()) {
       goBack();
       return;
@@ -430,11 +432,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
 
-    const created = navcom.createFile(view.kind, {
-      title,
-      cycle: numberValue(entry.cycle),
-      hex: numberValue(entry.hex),
-    });
+    const numbers = promptFields.filter((name) => NUMBER_FIELDS.includes(name)).map((name) => [name, numberValue(entry[name], name)]);
+    const created = navcom.createFile(view.kind, { title, ...Object.fromEntries(numbers) });
     enterDoc(created.id, "body", created.body.length);
   };
 
@@ -452,7 +451,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     event.preventDefault();
     playKey("key");
     setSelected(items.length - 1);
-    setEntry((current) => ({ ...current, field, [field]: `${current[field]}${typed}`.slice(0, numeric ? NUMBER_LENGTH : TITLE_MAX_LENGTH) }));
+    setEntry((current) => ({ ...current, field, [field]: `${current[field]}${typed}`.slice(0, numeric ? NUMBERS[field].length : TITLE_MAX_LENGTH) }));
     focusInput();
   };
 
@@ -460,7 +459,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     const target = screen.files?.[selected];
     if (!target) return;
 
-    const name = target.kind === "log" ? `CYC ${numberValue(target.cycle)}` : target.title;
+    const name = target.kind === "log" ? `CYC ${numberValue(target.cycle, "cycle")}` : target.title;
     ask({ type: "confirm", text: `ERASE ${fit(name || "UNTITLED", 24)}?`, onYes: { type: "deleteFile", id: target.id } });
   };
 
@@ -501,18 +500,21 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const enterShop = (tab) => {
+    const stocked = hourlyStock(Date.now()).map(({ id }) => id);
+
     playKey("enter");
+    setCart((current) => Object.fromEntries(Object.entries(current).filter(([id]) => stocked.includes(id))));
     enter({ name: "shop", tab });
     say(greeting(Date.now()));
   };
 
-  const switchTab = (tab) => {
+  const switchTab = (tab, at = 0) => {
     if (tab === view.tab) return;
     const states = orders.map((order) => parcelState(order, Date.now()));
 
     playKey("key");
     setView((current) => ({ ...current, tab }));
-    setSelected(0);
+    setSelected(at);
     if (tab !== "orders") say(tab);
     else if (states.includes("arrived")) say("ordersArrived");
     else say(states.some((state) => state === "flight" || state === "delayed") ? "ordersFlight" : "ordersEmpty");
@@ -526,40 +528,46 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setEntry(BLANK_ENTRY);
   };
 
-  const rescan = () => {
+  const rescanField = () => {
     if (!canScan(file.kind, view.field)) return;
-    const value = scanFact(file, view.field);
+    const changes = rescan(file, view.field);
 
     playKey("enter");
-    navcom.updateFile(file.id, { [view.field]: value });
-    select(caretAt(value.length));
+    navcom.updateFile(file.id, changes);
+    select(caretAt(changes[view.field].length));
   };
 
-  const askDelivery = (id) => {
-    const item = itemById(id);
-    const at = Date.now();
+  const settleFacts = () => {
+    if (!file || !settles(view.field)) return;
+    const changes = settle(file);
+    if (Object.keys(changes).length) navcom.updateFile(file.id, changes);
+  };
 
+  const changeCart = (id, step) => {
+    const qty = Math.min(CART_MAX, Math.max(0, (cart[id] ?? 0) + step));
+
+    playKey("key");
+    if (qty !== (cart[id] ?? 0)) setCart((current) => ({ ...current, [id]: qty }));
+  };
+
+  const placeOrder = (deliveryId) => {
+    const at = Date.now();
+    const lines = cartLines(cart, at);
+
+    playKey(lines.length ? "enter" : "key");
+    if (!lines.length) {
+      showFlash("STOCK CHANGED");
+      return;
+    }
     if (inFlight(orders, at).length >= MAX_IN_FLIGHT) {
-      playKey("key");
       showFlash(`${MAX_IN_FLIGHT} PARCELS ALREADY IN FLIGHT`);
       say("full");
       return;
     }
-    ask({
-      type: "popup",
-      layout: "list",
-      width: DELIVERY_POPUP_WIDTH,
-      title: item.name,
-      text: `${item.price} ◆ PLUS DELIVERY. HOW FAST?`,
-      confirm: "ORDER",
-      options: DELIVERIES.map((delivery) => ({
-        label: `${delivery.label.padEnd(9)}${waitLabel(delivery.wait).padEnd(7)}ETA ${formatTime(at + delivery.wait)}`,
-        detail: feeLabel(delivery.fee),
-        value: delivery.id,
-      })),
-      choice: 1,
-      onYes: { type: "placeOrder", id },
-    });
+    const order = navcom.placeOrder(lines, deliveryById(deliveryId));
+    setCart({});
+    enter({ name: "order", id: order.id }, 0, { view: { ...view, tab: "orders" }, selected: 0 });
+    say(purchaseLine(order));
   };
 
   const openUp = (order, paid) => {
@@ -626,10 +634,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
       showFlash("OPERATOR ERASED");
     } else if (action.type === "logOff") {
       logOff();
-    } else if (action.type === "placeOrder") {
-      const order = navcom.placeOrder(itemById(action.id), deliveryById(action.value));
-      enter({ name: "order", id: order.id });
-      say(purchaseLine(order));
     } else if (action.type === "customs") {
       openUp(
         orders.find(({ id }) => id === action.id),
@@ -669,7 +673,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const writeField = (raw, range, key) => {
     let value = isBody ? raw : raw.replace(/\n/g, " ");
     if (!isBody && !isNumber) value = value.toUpperCase().slice(0, TITLE_MAX_LENGTH);
-    if (isNumber) value = capNumber(view.field, value.replace(/\D/g, "").slice(0, NUMBER_LENGTH));
+    if (isNumber) value = capNumber(view.field, value.replace(/\D/g, "").slice(0, maxLength));
     if (value === fieldText && key.length === 1) return;
 
     if (value !== fieldText) {
@@ -678,7 +682,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     } else playKey("key");
     goalColumnRef.current = null;
     select({ ...range, start: Math.min(range.start, value.length), end: Math.min(range.end, value.length) });
-    if (isNumber && validNumber(view.field, value) && fieldText.length < NUMBER_LENGTH) nextField(1, true);
+    if (isNumber && validNumber(view.field, value) && fieldText.length < maxLength) nextField(1, true);
   };
 
   const writeInput = (raw, key) => {
@@ -693,7 +697,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     if (inputTarget === "draft") setDraft(value);
     if (view.name === "find") setSelected(0);
     if (inputTarget === "prompt") {
-      const full = isNumber && validNumber(promptField, value) && inputText.length < NUMBER_LENGTH;
+      const full = isNumber && validNumber(promptField, value) && inputText.length < maxLength;
       const next = full ? (promptFields[promptFields.indexOf(promptField) + 1] ?? promptField) : promptField;
       setEntry((current) => ({ ...current, [promptField]: value, field: next }));
     }
@@ -711,6 +715,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     else if (view.name === "login" && view.mode === "new") submitForm();
     else if (onPrompt) advancePrompt();
     else if (file && view.field !== "body") nextField(1);
+    else if (screen.shortcuts?.Enter) run(screen.shortcuts.Enter);
     else if (items[selected]) run(items[selected]);
   };
 
@@ -743,20 +748,23 @@ const Terminal = ({ powered, sounds, navcom }) => {
       case "shop":
         return enterShop(action.tab);
       case "shopTab":
-        return switchTab(action.tab);
+        return switchTab(action.tab, action.at);
       case "databaseTab":
         return switchDatabase(action.kind);
       case "rescan":
-        return rescan();
-      case "buy":
-        return askDelivery(action.id);
+        return rescanField();
+      case "cart":
+        return changeCart(action.id, action.step);
+      case "delivery":
+        setView((current) => ({ ...current, delivery: action.id }));
+        if (action.next) return switchTab(action.next);
+        return playKey("key");
+      case "placeOrder":
+        return placeOrder(action.value);
       case "order":
         return openOrder(action.id);
       case "collect":
         return collect(action.id);
-      case "readArchive":
-        playKey("enter");
-        return enter({ name: "archive", index: action.index });
       case "ask":
         return askSetting(action.field);
       case "decor":
@@ -957,9 +965,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
     } else if ((key === "ArrowUp" || key === "ArrowDown") && (!isNumber || screen.neighbours)) {
       event.preventDefault();
       moveLine(event);
-    } else if (key === "Backspace" && !fieldText) {
-      event.preventDefault();
-      nextField(-1);
     } else if (isNumber && atEdge) {
       event.preventDefault();
       nextField(key === "ArrowRight" ? 1 : -1);
@@ -968,21 +973,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
       if (!result) return;
       event.preventDefault();
       writeField(result.text, result.selection, key);
-    }
-  };
-
-  const handleScrollKey = (event) => {
-    const page = grid.rows - 6;
-    const steps = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, " ": page };
-    const max = screen.scroll?.max ?? 0;
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      goBack();
-    } else if (steps[event.key]) {
-      event.preventDefault();
-      playKey("key");
-      setSelected(Math.min(Math.max(0, selected + steps[event.key]), max));
     }
   };
 
@@ -1013,12 +1003,11 @@ const Terminal = ({ powered, sounds, navcom }) => {
     }
     if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "s") {
       event.preventDefault();
-      if (file) rescan();
+      if (file) rescanField();
       return;
     }
     if (view.name === "login" && view.mode === "new") handleFormKey(event);
     else if (view.name === "doc") handleDocKey(event);
-    else if (view.name === "archive" && view.index !== undefined) handleScrollKey(event);
     else if (onPrompt) handlePromptKey(event);
     else handleMenuKey(event);
   };
@@ -1166,6 +1155,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     >
       <CrtScreen
         lines={screen.lines}
+        scrollbar={screen.scrollbar}
         cursor={screen.cursor}
         revealKey={`${view.name}:${view.mode ?? ""}:${view.id ?? (DATABASE_KINDS.includes(view.kind) ? "database" : view.kind) ?? view.index ?? ""}`}
         powered={powered}

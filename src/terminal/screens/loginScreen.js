@@ -81,7 +81,7 @@ const welcomeBody = ({ grid, view, operator, elapsed, date, now, lastLog }) => {
         { at: 0, text: `WELCOME BACK, ${operator.name}.`, tone: "bright" },
         { at: 350, text: "" },
         { at: 450, text: `SHIP DATE   ${formatDate(date, true)} ${formatTime(now)}`, tone: "dim" },
-        { at: 700, text: lastLog ? `LAST ENTRY  CYC ${numberLabel(lastLog.cycle)}` : "LOG IS EMPTY", tone: "dim" },
+        { at: 700, text: lastLog ? `LAST ENTRY  CYC ${numberLabel(lastLog.cycle, "cycle")}` : "LOG IS EMPTY", tone: "dim" },
       ]
     : [
         { at: 0, text: "CREATING OPERATOR VOLUME ...... OK" },

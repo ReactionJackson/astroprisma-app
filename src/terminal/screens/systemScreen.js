@@ -84,7 +84,7 @@ const systemScreen = ({ grid, operator, operators, date, now, uptime, storage, s
   ];
 
   return {
-    ...frame({ grid, title: "SYSTEM", info: "NT-64", body, keys: [KEYS.select, KEYS.open, KEYS.back] }),
+    ...frame({ grid, title: "SETTINGS", info: "NT-64", body, keys: [KEYS.select, KEYS.open, KEYS.back] }),
     items: OPTIONS.map(({ action }) => action),
     digits: OPTIONS.map((_, index) => String(index + 1)),
     across: menuColumns(cols).columns === 2 ? acrossColumns(GROUPS[0].options.length, OPTIONS.length) : undefined,

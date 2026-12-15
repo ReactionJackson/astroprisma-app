@@ -1,6 +1,6 @@
 import { formatDate, formatTime } from "../calendar";
 import { placesAt } from "../hexes";
-import KINDS, { NUMBER_FIELDS, NUMBER_LENGTH, numberLabel } from "../kinds";
+import KINDS, { NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
 import { HEADER_ROWS, contentRows, fit, frame } from "../layout";
 import wrapText, { locateCaret } from "../wrapText";
 import KEYS from "./keys";
@@ -40,7 +40,7 @@ const metaLine = ({ file, files, field, cols }) => {
   const addNumber = (name, label) => {
     add(label);
     fieldStarts[name] = text.length;
-    const value = name === field ? String(file[name] ?? "").padEnd(NUMBER_LENGTH) : numberLabel(file[name]);
+    const value = name === field ? String(file[name] ?? "").padEnd(NUMBERS[name].length) : numberLabel(file[name], name);
     add(value, { tone: "normal", action: { type: "field", field: name } });
   };
 
@@ -77,7 +77,7 @@ const mentionLine = ({ file, files, linker, cols }) => {
   const spans = [];
   let text = "MENTIONS  ";
   references.forEach((reference, index) => {
-    const name = reference.kind === "log" ? `CYC ${numberLabel(reference.cycle)}` : reference.title || "UNTITLED";
+    const name = reference.kind === "log" ? `CYC ${numberLabel(reference.cycle, "cycle")}` : reference.title || "UNTITLED";
     const piece = `${index ? " · " : ""}${name}`;
     if (text.length + piece.length > cols - 4) return;
     const from = text.length + (index ? 3 : 0);
@@ -135,21 +135,20 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
 
   const titleCaret = locateCaret(titleLines, caret);
   const cursor = NUMBER_FIELDS.includes(field)
-    ? { row: 0, col: meta.fieldStarts[field] + Math.min(caret, NUMBER_LENGTH) }
+    ? { row: 0, col: meta.fieldStarts[field] + Math.min(caret, NUMBERS[field].length) }
     : field === "title"
       ? { row: titleRow + titleCaret.line, col: titleCaret.col }
       : { row: bodyRow + bodyCaret.line - first, col: bodyCaret.col };
-  const words = file.body.split(/\s+/).filter(Boolean).length;
-  const name = file.kind === "log" ? `CYC ${numberLabel(file.cycle)}` : file.title || "UNTITLED";
+  const name = file.kind === "log" ? `CYC ${numberLabel(file.cycle, "cycle")}` : file.title || "UNTITLED";
 
   return {
     ...frame({
       grid,
       title: fit(`${file.kind === "log" ? "LOG" : kind.folder} ▸ ${name}`, cols - 12),
-      info: `${words} WORD${words === 1 ? "" : "S"}`,
       body,
       keys: [KEYS.back, candidate ? FILE_KEY : FILE_HINT, KEYS.find, KEYS.field],
       cursor: hasSelection ? null : cursor,
+      scrollbar: { top: bodyRow, rows: space, first, total: bodyLines.length },
     }),
     items: [],
     bodyRow: bodyRow + HEADER_ROWS,

@@ -6,7 +6,6 @@ const KEYS = {
   erase: { key: "DEL", label: "ERASE", action: { type: "erase" } },
   field: { key: "TAB", label: "FIELD", action: { type: "nextField" } },
   logOff: { key: "ESC", label: "LOG OFF", action: { type: "back" } },
-  scroll: { key: "↑↓", label: "SCROLL", action: { type: "none" } },
 };
 
 export default KEYS;

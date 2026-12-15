@@ -1,6 +1,5 @@
 import { formatDate, formatTime } from "../calendar";
 import { fit, keyBar, pad, spread } from "../layout";
-import archiveScreen from "./archiveScreen";
 import bootScreen from "./bootScreen";
 import chartScreen from "./chartScreen";
 import KINDS from "../kinds";
@@ -25,15 +24,14 @@ const SCREENS = {
   list: listScreen,
   find: findScreen,
   chart: chartScreen,
-  archive: archiveScreen,
   system: systemScreen,
   shop: shopScreen,
   order: orderScreen,
 };
 const POPUP_WIDTH = 36;
 
-const popupKeys = ({ layout, confirm = "OK" }) => [
-  { key: layout === "list" ? "↑↓" : "←→", label: "CHOOSE", action: { type: "none" } },
+const popupKeys = ({ confirm = "OK" }) => [
+  { key: "←→", label: "CHOOSE", action: { type: "none" } },
   { key: "↵", label: confirm, action: { type: "confirmPopup" } },
   { key: "ESC", label: "CANCEL", action: { type: "answer", value: false } },
 ];
@@ -51,8 +49,8 @@ const choices = (text, options, cols) => {
   return { text: fit(line, cols), tone: "bright", spans };
 };
 
-const popupBox = ({ title, text, options, choice, layout, width: wanted = POPUP_WIDTH }, cols) => {
-  const width = Math.min(cols, wanted);
+const popupBox = ({ title, text, options, choice }, cols) => {
+  const width = Math.min(cols, POPUP_WIDTH);
   const inner = width - 4;
   const row = (content, spans = []) => ({
     text: `│ ${pad(content, inner)} │`,
@@ -66,22 +64,12 @@ const popupBox = ({ title, text, options, choice, layout, width: wanted = POPUP_
     return span;
   });
 
-  const choices =
-    layout === "list"
-      ? [
-          ...options.map(({ label, detail = "", value }, index) =>
-            row(spread(label, detail, inner), [{ from: 2, to: 2 + inner, tone: index === choice ? "inverse" : "bright", action: { type: "answer", value } }]),
-          ),
-          row(""),
-        ]
-      : [row(buttons.padStart(inner), buttonSpans)];
-
   return [
     { text: `┌─ ${title} ${"─".repeat(Math.max(0, width - title.length - 5))}┐`, spans: [{ from: 0, to: width, tone: "dim" }, { from: 3, to: 3 + title.length, tone: "bright" }] },
     row(""),
     ...[text].flat().map((line) => row(line)),
     row(""),
-    ...choices,
+    row(buttons.padStart(inner), buttonSpans),
     { text: `└${"─".repeat(width - 2)}┘`, spans: [{ from: 0, to: width, tone: "dim" }] },
   ];
 };

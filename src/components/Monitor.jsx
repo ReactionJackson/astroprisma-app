@@ -4,15 +4,19 @@ import { FOV } from "../cabin/createCabin";
 // Constants:
 const EDGE = "#111209";
 const PERSPECTIVE = `${50 / Math.tan((FOV * Math.PI) / 360)}vh`;
-const DECK_DEPTH = "12vh";
-const BEND_RADIUS = 2.4;
-const BEND_SLICES = 8;
-const BEND_STEP = Math.PI / 2 / BEND_SLICES;
+const BEND_RADIUS = 0.8;
+const BEND_SLICES = 4;
+const SLOPE_ANGLE = 0.98;
+const SLOPE_LENGTH = 6;
+const SLOPE_OVERHANG = 16;
+const BEND_STEP = SLOPE_ANGLE / BEND_SLICES;
+const SLOPE_TOP = { y: -SLOPE_LENGTH * Math.cos(SLOPE_ANGLE), z: BEND_RADIUS * (1 - Math.cos(SLOPE_ANGLE)) };
+const RISE = BEND_RADIUS * Math.sin(SLOPE_ANGLE) - SLOPE_TOP.y;
 const BEND = Array.from({ length: BEND_SLICES }, (_, index) => {
   const from = index * BEND_STEP;
   const turn = (index + 0.5) / BEND_SLICES;
   return {
-    y: BEND_RADIUS * (Math.sin(from) - 1),
+    y: BEND_RADIUS * Math.sin(from) - RISE,
     z: BEND_RADIUS * (1 - Math.cos(from)),
     angle: from + BEND_STEP / 2,
     length: 2.1 * BEND_RADIUS * Math.sin(BEND_STEP / 2),
@@ -100,8 +104,8 @@ const Casing = styled.div`
 
   @media ${({ theme }) => theme.media.desktop} {
     width: min(100%, 98vh);
-    height: min(100%, calc(79vh + ${BEND_RADIUS}vh));
-    padding-bottom: ${BEND_RADIUS}vh;
+    height: min(100%, calc(79vh + ${RISE}vh));
+    padding-bottom: ${RISE}vh;
     border-radius: 40px 40px 0 0;
   }
 `;
@@ -130,8 +134,8 @@ const Bend = styled.div`
 
 const Deck = styled.div`
   ${surface}
-  height: ${DECK_DEPTH};
-  transform: translateZ(${BEND_RADIUS}vh) rotateX(90deg);
+  height: ${SLOPE_LENGTH + SLOPE_OVERHANG}vh;
+  transform: translateY(${SLOPE_TOP.y}vh) translateZ(${SLOPE_TOP.z}vh) rotateX(${SLOPE_ANGLE}rad);
 `;
 
 const flicker = keyframes`
@@ -141,7 +145,7 @@ const flicker = keyframes`
 
 const Fittings = styled.div`
   position: absolute;
-  top: 0.3vh;
+  top: ${SLOPE_LENGTH / 2 - 1.1}vh;
   right: 6%;
   left: 6%;
   display: flex;

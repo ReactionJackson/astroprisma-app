@@ -6,9 +6,9 @@ export const AGES = [
 
 export const FORMS = [
   ["HUMAN", 60],
-  ["AUGMENTED", 20],
+  ["AUGMENT", 20],
   ["CYBORG", 12],
-  ["ANDROID", 8],
+  ["SYNTH", 8],
 ];
 
 export const STYLES = ["MASCULINE", "ANDROGYNOUS", "FEMININE"];
@@ -46,7 +46,7 @@ export const BUILDS = {
   young: ["GANGLY", "SKINNY", "YOUTHFUL"],
   elderly: ["STOOPED", "FRAIL", "HUNCHED", "SHRUNKEN", "CROOKED"],
   cyborg: ["PLATED", "LOPSIDED", "ASYMMETRIC"],
-  android: [
+  synth: [
     "SLENDER CHASSIS",
     "HEAVY CHASSIS",
     "LABOUR FRAME",
@@ -235,7 +235,7 @@ export const MARKS = {
   elderly: ["WALKING STICK", "HALF-MOON SPECTACLES", "SHAKING HANDS", "FADED TATTOOS", "EAR TRUMPET"],
   augmented: ["CHROME FINGERTIPS", "GLOWING IMPLANT PORT", "CHEAP OCULAR", "SUBDERMAL LIGHTS", "JACK BEHIND THE EAR", "LED TATTOOS"],
   cyborg: ["STEEL JAW", "CERAMIC HAND", "EXPOSED PISTONS", "HALF-METAL FACE", "MISMATCHED ARMS", "WHIRRING KNEE", "SKULL PLATE", "TELESCOPIC EYE"],
-  android: [
+  synth: [
     "SERIAL NUMBER ON NECK",
     "FLICKERING OPTIC",
     "CRACKED FACEPLATE",
@@ -286,10 +286,10 @@ export const VOICES = {
   elderly: ["CREAKY", "QUAVERING", "WHEEZY", "PAPER-THIN"],
   augmented: ["FAINT FEEDBACK"],
   cyborg: ["VOCODER HUM", "MECHANICAL RASP", "STATIC-LACED"],
-  android: ["FLAT SYNTH TONE", "TOO-PERFECT DICTION", "SLIGHT STATIC", "A BEAT TOO LATE", "LAYERED HARMONICS", "TINNY SPEAKER", "PLEASANT, HOLLOW"],
+  synth: ["FLAT SYNTH TONE", "TOO-PERFECT DICTION", "SLIGHT STATIC", "A BEAT TOO LATE", "LAYERED HARMONICS", "TINNY SPEAKER", "PLEASANT, HOLLOW"],
 };
 
-export const TEMPERS = {
+export const MANNERS = {
   all: [
     "GUARDED",
     "WARM",
@@ -339,41 +339,38 @@ export const TEMPERS = {
     "FRIENDLY",
     "INTENSE",
     "LAID-BACK",
+    "NOSY",
+    "VAIN",
+    "GREEDY",
+    "LOYAL",
+    "LAZY",
+    "PIOUS",
+    "SUPERSTITIOUS",
+    "HONEST",
+    "PETTY",
+    "GENEROUS",
+    "RECKLESS",
+    "COWARDLY",
+    "STUBBORN",
+    "FORGETFUL",
+    "JEALOUS",
+    "KIND",
+    "PARANOID",
+    "BOASTFUL",
+    "THRIFTY",
+    "NOSTALGIC",
+    "IMPATIENT",
+    "PROTECTIVE",
+    "GULLIBLE",
+    "SECRETIVE",
+    "AMBITIOUS",
+    "HONOURABLE",
+    "SQUEAMISH",
+    "GOSSIPY",
+    "BRAVE",
+    "MOODY",
   ],
   young: ["EAGER", "BRATTY", "STARRY-EYED"],
   elderly: ["CRANKY", "WISTFUL", "UNHURRIED"],
-  android: ["OVERLY LITERAL", "UNCANNILY CALM", "TOO POLITE"],
+  synth: ["OVERLY LITERAL", "UNCANNILY CALM", "TOO POLITE"],
 };
-
-export const LEANS = [
-  "NOSY",
-  "VAIN",
-  "GREEDY",
-  "LOYAL",
-  "LAZY",
-  "PIOUS",
-  "SUPERSTITIOUS",
-  "HONEST",
-  "PETTY",
-  "GENEROUS",
-  "RECKLESS",
-  "COWARDLY",
-  "STUBBORN",
-  "FORGETFUL",
-  "JEALOUS",
-  "KIND",
-  "PARANOID",
-  "BOASTFUL",
-  "THRIFTY",
-  "NOSTALGIC",
-  "IMPATIENT",
-  "PROTECTIVE",
-  "GULLIBLE",
-  "SECRETIVE",
-  "AMBITIOUS",
-  "HONOURABLE",
-  "SQUEAMISH",
-  "GOSSIPY",
-  "BRAVE",
-  "MOODY",
-];

@@ -12,6 +12,8 @@ const STOCK = 6;
 
 export const MAX_IN_FLIGHT = 3;
 
+export const CART_MAX = 9;
+
 export const DELIVERIES = [
   { id: "express", label: "EXPRESS", wait: 5 * MINUTE, fee: 20 },
   { id: "standard", label: "STANDARD", wait: 15 * MINUTE, fee: 10 },
@@ -79,9 +81,26 @@ export const restockAt = (now) => {
 
 export const deliveryById = (id) => DELIVERIES.find((delivery) => delivery.id === id);
 
-export const deliveryCost = (item, delivery) => item.price + delivery.fee;
+export const linesOf = (order) => order.lines ?? [{ itemId: order.itemId, qty: 1 }];
 
-export const feeLabel = (fee) => (fee ? `+${fee} ◆` : "FREE");
+export const countOf = (lines) => lines.reduce((total, { qty }) => total + qty, 0);
+
+export const subtotalOf = (lines) => lines.reduce((total, { itemId, qty }) => total + itemById(itemId).price * qty, 0);
+
+export const itemsLabel = (count) => `${count} ${count === 1 ? "ITEM" : "ITEMS"}`;
+
+export const cartLines = (cart, now) =>
+  hourlyStock(now)
+    .filter(({ id }) => cart[id] > 0)
+    .map(({ id }) => ({ itemId: id, qty: cart[id] }));
+
+const adjust = (lines, itemId, step) => {
+  const listed = lines.some((line) => line.itemId === itemId);
+  const next = listed ? lines.map((line) => (line.itemId === itemId ? { ...line, qty: line.qty + step } : line)) : [...lines, { itemId, qty: step }];
+  return next.filter(({ qty }) => qty > 0);
+};
+
+export const feeLabel = (fee) => (fee ? `+${fee}` : "FREE");
 
 export const waitLabel = (milliseconds) => `${Math.round(milliseconds / MINUTE)} MIN`;
 
@@ -92,13 +111,14 @@ export const countdown = (milliseconds) => {
   return `${Math.floor(seconds / 60)}:${two(seconds % 60)}`;
 };
 
-const rollMishap = (item) => {
+const rollMishap = (lines) => {
   if (Math.random() >= MISHAP_CHANCE) return null;
 
   const type = pick(["wrong", "stowaway", "note", "customs", "sample", "late", "dented", "double"]);
+  const item = itemById(pick(lines).itemId);
   const cheaper = SUPPLIES.filter(({ id, price }) => id !== item.id && price <= item.price);
 
-  if (type === "wrong" && cheaper.length) return { type, itemId: pick(cheaper).id };
+  if (type === "wrong" && cheaper.length) return { type, forId: item.id, itemId: pick(cheaper).id };
   if (type === "wrong" || type === "sample") return { type: "sample", itemId: pick(SUPPLIES.filter(({ price }) => price <= SAMPLE_MAX_PRICE)).id };
   if (type === "note") {
     const hex = String(1 + Math.floor(Math.random() * LAST_HEX)).padStart(2, "0");
@@ -106,20 +126,22 @@ const rollMishap = (item) => {
   }
   if (type === "stowaway") return { type, ...pick(STOWAWAYS) };
   if (type === "customs") return { type, fee: CUSTOMS_FEE };
+  if (type === "double") return { type, itemId: item.id };
   return { type };
 };
 
-export const createOrder = (item, delivery) => {
+export const createOrder = (lines, delivery) => {
   const now = Date.now();
-  const mishap = rollMishap(item);
+  const mishap = rollMishap(lines);
+  const price = subtotalOf(lines);
 
   return {
     id: createId(),
     number: `AM-${10000 + Math.floor(Math.random() * 90000)}`,
-    itemId: item.id,
+    lines,
     delivery: delivery.id,
-    price: item.price,
-    total: deliveryCost(item, delivery),
+    price,
+    total: price + delivery.fee,
     orderedAt: now,
     promisedAt: now + delivery.wait,
     arrivesAt: now + delivery.wait + (mishap?.type === "late" ? LATE_DELAY : 0),
@@ -140,23 +162,26 @@ export const inFlight = (orders, now) => orders.filter((order) => ["flight", "de
 
 export const waiting = (orders, now) => orders.filter((order) => parcelState(order, now) === "arrived");
 
-const sheetLine = (item, count = 1) => `${count} × ${item.name} DELIVERED.`;
+const sheetLine = (lines) => `${lines.map(({ itemId, qty }) => `${qty} × ${itemById(itemId).name}`).join(", ")} DELIVERED.`;
 
 export const openParcel = (order, paidCustoms) => {
-  const item = itemById(order.itemId);
+  const ordered = linesOf(order);
   const { mishap } = order;
   const files = [];
 
   if (mishap?.type === "customs" && !paidCustoms) {
-    return { lost: true, text: `THE PIRATES KEEP YOUR ${item.name}. MARTY IS FURIOUS ON YOUR BEHALF. QUIETLY.`, files };
+    return { lost: true, text: "THE PIRATES KEEP YOUR PARCEL. MARTY IS FURIOUS ON YOUR BEHALF. QUIETLY.", files };
   }
   if (mishap?.type === "wrong") {
+    const wanted = itemById(mishap.forId ?? ordered[0].itemId);
     const got = itemById(mishap.itemId);
-    return { lost: false, text: `WRONG BOX! IT'S A ${got.name}, NOT A ${item.name}. NO RETURNS. ${sheetLine(got)}`, files };
+    const delivered = adjust(adjust(ordered, wanted.id, -1), got.id, 1);
+    return { lost: false, text: `WRONG BOX! A ${got.name} INSTEAD OF A ${wanted.name}. NO RETURNS. ${sheetLine(delivered)}`, files };
   }
 
-  const lines = [sheetLine(item, mishap?.type === "double" ? 2 : 1)];
-  if (mishap?.type === "double") lines.push("TWO FOR ONE. DON'T TELL ACCOUNTS.");
+  const extra = mishap?.type === "double" ? itemById(mishap.itemId ?? ordered[0].itemId) : null;
+  const lines = [sheetLine(extra ? adjust(ordered, extra.id, 1) : ordered)];
+  if (extra) lines.push(`ONE EXTRA ${extra.name}. DON'T TELL ACCOUNTS.`);
   if (mishap?.type === "sample") lines.push(`A FREE ${itemById(mishap.itemId).name} FELL IN TOO. TELL NO ONE.`);
   if (mishap?.type === "late") lines.push("SORRY IT'S LATE. THE DRONE STOPPED TO LOOK AT A COMET.");
   if (mishap?.type === "dented") lines.push(`THE BOX IS DENTED. ${Math.ceil(order.total * DENT_REFUND)} SERUM REFUNDED.`);

@@ -31,7 +31,7 @@ const DECOR = {
   "space-cactus": { build: buildSpaceCactus, size: 1.8 },
   "snow-globe": { build: buildSnowGlobe, size: 1.9 },
   "newtons-cradle": { build: buildNewtonsCradle, size: 1.8, turn: 0.3 },
-  "astro-duck": { build: buildAstroDuck, porthole: { x: -0.072, y: PORTHOLE_HEIGHT - 0.171, z: -0.01, turn: Math.PI / 2 + 0.9, roll: -0.4, size: 1.3 } },
+  "astro-duck": { build: buildAstroDuck, porthole: { x: -0.06, y: PORTHOLE_HEIGHT - 0.159, z: -0.01, turn: Math.PI / 2 + 0.9, roll: -0.4, size: 1.3 } },
   "fuzzy-dice": { build: buildFuzzyDice, porthole: { x: -0.06, y: PORTHOLE_HEIGHT + 0.215, z: 0.03, turn: 0.4 } },
 };
 

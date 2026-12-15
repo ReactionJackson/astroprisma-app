@@ -18,7 +18,7 @@ const search = (files, query) => {
 };
 
 const resultRow = ({ file, field, at }, length, width) => {
-  const label = (file.kind === "log" ? `C.${numberLabel(file.cycle)}` : KINDS[file.kind].label).padEnd(LABEL_WIDTH);
+  const label = (file.kind === "log" ? `C.${numberLabel(file.cycle, "cycle")}` : KINDS[file.kind].label).padEnd(LABEL_WIDTH);
   if (field === "title") {
     const text = fit(file.title, width - LABEL_WIDTH);
     return { text: `${label}${text}`, spans: [{ from: LABEL_WIDTH + at, to: LABEL_WIDTH + at + length, tone: "bright" }] };
@@ -64,6 +64,7 @@ const findScreen = ({ grid, files, draft, selected }) => {
       info: query ? `${results.length} MATCH${results.length === 1 ? "" : "ES"}` : "",
       body,
       keys: [KEYS.select, KEYS.open, KEYS.back],
+      scrollbar: { top: 2, rows: space, first, total: results.length },
       cursor: { row: 0, col: Math.min(prompt.length, cols - 1) },
     }),
     items: results.map(({ file, field, at }) => ({ type: "open", id: file.id, field, at })),

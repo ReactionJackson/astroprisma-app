@@ -3,7 +3,7 @@ import { LAST_HEX } from "./hexes";
 const RECORD_FIELDS = ["hex", "title"];
 const RECORD_FACTS = [["title", "hex"]];
 const CONTACT_FACTS = [
-  ["title", "hex", "age"],
+  ["title", "location"],
   ["form", "style"],
   ["build", "skin"],
   ["hair", "mark"],
@@ -18,7 +18,7 @@ const KINDS = {
     noun: "ENTRY",
     plural: "ENTRIES",
     prompt: "TITLE",
-    fields: ["cycle", "hex", "title"],
+    fields: ["cycle", "title"],
   },
   contact: {
     folder: "CONTACTS",
@@ -27,7 +27,7 @@ const KINDS = {
     plural: "FILES",
     prompt: "CONTACT",
     key: "C",
-    fields: RECORD_FIELDS,
+    fields: ["title"],
     facts: CONTACT_FACTS,
   },
   place: {
@@ -73,7 +73,7 @@ const KINDS = {
 export const FACT_LABELS = {
   title: "NAME",
   hex: "LOCATION",
-  age: "AGE",
+  location: "LOCATION",
   form: "FORM",
   style: "STYLE",
   build: "BUILD",
@@ -86,17 +86,17 @@ export const FACT_LABELS = {
   faction: "FACTION",
 };
 
-export const NUMBERS = { cycle: { label: "CYC", max: 99 }, hex: { label: "HEX", max: LAST_HEX } };
+export const NUMBERS = { cycle: { label: "CYCLE", max: 999, length: 3 }, hex: { label: "HEX", max: LAST_HEX, length: 2 } };
 
 export const NUMBER_FIELDS = Object.keys(NUMBERS);
 
-export const NUMBER_LENGTH = 2;
-
-export const capNumber = (field, digits) =>
-  digits.length < NUMBER_LENGTH ? digits : String(Math.min(Math.max(Number(digits), 1), NUMBERS[field].max)).padStart(NUMBER_LENGTH, "0");
+export const capNumber = (field, digits) => {
+  const { length, max } = NUMBERS[field];
+  return digits.length < length ? digits : String(Math.min(Math.max(Number(digits), 1), max)).padStart(length, "0");
+};
 
 export const validNumber = (field, value) =>
-  String(value).length === NUMBER_LENGTH && Number(value) >= 1 && Number(value) <= NUMBERS[field].max;
+  String(value).length === NUMBERS[field].length && Number(value) >= 1 && Number(value) <= NUMBERS[field].max;
 
 export const FILING_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].key);
 
@@ -104,6 +104,7 @@ export const DATABASE_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].fa
 
 export const countLabel = (kind, count) => `${count} ${count === 1 ? KINDS[kind].noun : KINDS[kind].plural}`;
 
-export const numberLabel = (value) => (value === "" || value === undefined ? "--" : String(value).padStart(2, "0"));
+export const numberLabel = (value, field = "hex") =>
+  value === "" || value === undefined ? "-".repeat(NUMBERS[field].length) : String(value).padStart(NUMBERS[field].length, "0");
 
 export default KINDS;

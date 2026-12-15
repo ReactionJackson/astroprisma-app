@@ -31,7 +31,7 @@ const Canvas = styled.canvas`
 `;
 
 // Main Component:
-const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onDoubleTap, onDrag, onRelease, onHover, onPrint }) => {
+const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange, onTap, onDoubleTap, onDrag, onRelease, onHover, onPrint }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const latestRef = useRef(null);
@@ -44,7 +44,7 @@ const CrtScreen = ({ lines, cursor, revealKey, powered, onGridChange, onTap, onD
 
   // Effects:
   useEffect(() => {
-    latestRef.current = { lines, cursor, powered, onPrint, dirty: true };
+    latestRef.current = { lines, cursor, scrollbar, powered, onPrint, dirty: true };
   });
 
   useEffect(() => {

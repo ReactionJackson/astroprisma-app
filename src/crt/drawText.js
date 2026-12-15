@@ -6,6 +6,8 @@ const TONES = { dim: "#6c6c6c", normal: "#c4c4c4", bright: "#ffffff", link: "#ff
 const LINK_GLOW = 0.45;
 const LINK_UNDERLINE = "rgba(255, 255, 255, 0.55)";
 const BAR = "#b8b8b8";
+const SCROLL_TRACK = 0.06;
+const SCROLL_THUMB = 0.22;
 
 const ARROW = [
   "2",
@@ -164,7 +166,22 @@ const drawLine = (context, layout, line, row, visible) => {
   }
 };
 
-const drawText = (context, layout, { lines, cursor }, revealed, cursorOn) => {
+const drawScrollbar = (context, { charWidth, lineHeight, padX, padY, fontSize }, { col, row, rows, first, total }) => {
+  const x = padX + (col + 0.5) * charWidth;
+  const top = padY + row * lineHeight;
+  const height = rows * lineHeight;
+  const thin = Math.max(1, fontSize * SCROLL_TRACK);
+  const thick = Math.max(2, fontSize * SCROLL_THUMB);
+  const size = Math.max(lineHeight * 0.75, (height * rows) / total);
+  const offset = ((height - size) * Math.min(first, total - rows)) / (total - rows);
+
+  context.fillStyle = TONES.dim;
+  context.fillRect(x - thin / 2, top, thin, height);
+  context.fillStyle = TONES.normal;
+  context.fillRect(x - thick / 2, top + offset, thick, size);
+};
+
+const drawText = (context, layout, { lines, cursor, scrollbar }, revealed, cursorOn) => {
   const { scale, width, height, fontSize, charWidth, lineHeight, padX, padY } = layout;
   let remaining = revealed;
 
@@ -179,6 +196,7 @@ const drawText = (context, layout, { lines, cursor }, revealed, cursorOn) => {
     drawLine(context, layout, line, row, Math.floor(remaining));
     remaining -= line.text.length + 1;
   });
+  if (scrollbar) drawScrollbar(context, layout, scrollbar);
 
   if (!cursor || !cursorOn || remaining <= 0) return;
 

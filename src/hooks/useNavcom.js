@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { nextDate, randomEpoch } from "../terminal/calendar";
 import { scanMissing } from "../terminal/scan";
-import { createOrder, itemById } from "../terminal/shop";
+import { createOrder, itemById, linesOf } from "../terminal/shop";
 import createId from "../utils/createId";
 import usePersistentState from "./usePersistentState";
 
@@ -49,7 +49,7 @@ const useNavcom = () => {
   const [operatorId, setOperatorId] = useState(null);
   const [files, setFiles] = usePersistentState(operatorId && filesKey(operatorId), []);
   const [orders, setOrders] = usePersistentState(operatorId && ordersKey(operatorId), []);
-  const known = useMemo(() => orders.filter(({ itemId }) => itemById(itemId)), [orders]);
+  const known = useMemo(() => orders.filter((order) => linesOf(order).every(({ itemId }) => itemById(itemId))), [orders]);
   const operator = operators.find(({ id }) => id === operatorId) ?? null;
   const lastLog = operatorId ? files.findLast(({ kind }) => kind === "log") : undefined;
   const date = lastLog?.date ?? operator?.epoch ?? operator?.clock?.at ?? 0;
@@ -70,8 +70,8 @@ const useNavcom = () => {
     if (id === operatorId) setOperatorId(null);
   };
 
-  const createFile = (kind, { title, hex = "", cycle, body, ...facts }) => {
-    const file = { id: createId(), kind, title, hex, ...scanMissing({ kind }), ...facts, body: body ?? "", date, createdAt: Date.now() };
+  const createFile = (kind, { title, cycle, body, ...facts }) => {
+    const file = { id: createId(), kind, title, ...scanMissing({ kind }), ...facts, body: body ?? "", date, createdAt: Date.now() };
 
     if (kind === "log") {
       file.cycle = cycle;
@@ -86,8 +86,8 @@ const useNavcom = () => {
 
   const deleteFile = (id) => setFiles((previous) => previous.filter((file) => file.id !== id));
 
-  const placeOrder = (item, delivery) => {
-    const order = { ...createOrder(item, delivery), date };
+  const placeOrder = (lines, delivery) => {
+    const order = { ...createOrder(lines, delivery), date };
     setOrders((previous) => [...previous, order]);
     return order;
   };

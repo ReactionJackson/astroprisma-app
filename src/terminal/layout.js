@@ -1,3 +1,5 @@
+import KEYS from "./screens/keys";
+
 export const BLANK = { text: "" };
 export const HEADER_ROWS = 3;
 
@@ -53,11 +55,11 @@ export const tabRow = (tabs, cols) => {
   const spans = [];
   let text = "";
 
-  tabs.forEach(({ label, active, action }) => {
+  tabs.forEach(({ label, active, disabled, action }) => {
     const piece = ` ${label} `;
     const from = text.length + 1;
     text += `─${piece}`;
-    spans.push({ from, to: from + piece.length, tone: active ? "inverse" : "normal", action });
+    spans.push({ from, to: from + piece.length, tone: active ? "inverse" : disabled ? "dim" : "normal", action: disabled ? undefined : action });
   });
   text += "─".repeat(Math.max(0, cols - text.length));
   return { text: fit(text, cols), tone: "dim", spans };
@@ -80,20 +82,27 @@ export const keyBar = (keys, cols) => {
   return { text, spans };
 };
 
-export const frame = ({ grid, title, info = "", status = BLANK, body, keys = [], footer, cursor = null, gap = true }) => {
+const headingLine = (title, info, back, cols) => ({
+  text: spread(` ${back ? "◄ " : ""}${title}`, `${info} `, cols),
+  tone: "bright",
+  spans: back ? [{ from: 0, to: 3, action: KEYS.back.action }] : [],
+});
+
+export const frame = ({ grid, title, heading, info = "", status = BLANK, body, keys = [], footer, cursor = null, scrollbar = null, gap = true }) => {
   const rows = contentRows(grid, gap);
   const filled = [...body.slice(0, rows), ...Array.from({ length: Math.max(0, rows - body.length) }, () => BLANK)];
 
   return {
     lines: [
       { text: "", bar: true },
-      { text: spread(` ${title}`, `${info} `, grid.cols), tone: "bright" },
+      heading ?? headingLine(title, info, keys.includes(KEYS.back), grid.cols),
       status,
       ...filled,
       ...(gap ? [BLANK] : []),
       footer ?? keyBar(keys, grid.cols),
     ],
     cursor: cursor && { row: cursor.row + HEADER_ROWS, col: cursor.col },
+    scrollbar: scrollbar?.total > scrollbar?.rows ? { col: grid.cols, ...scrollbar, row: scrollbar.top + HEADER_ROWS } : null,
   };
 };
 

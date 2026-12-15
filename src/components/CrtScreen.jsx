@@ -14,6 +14,7 @@ const BLINK_MS = 530;
 const PERSISTENCE_SECONDS = 0.08;
 const WARM_UP_SECONDS = 1.2;
 const SHUT_DOWN_SECONDS = 0.4;
+const WHEEL_STEP = 40;
 
 const isClickable = (lines, { row, cell }, cols) => {
   const line = lines[row];
@@ -31,7 +32,7 @@ const Canvas = styled.canvas`
 `;
 
 // Main Component:
-const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange, onTap, onDoubleTap, onDrag, onRelease, onHover, onPrint }) => {
+const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange, onTap, onDoubleTap, onDrag, onRelease, onHover, onWheel, onPrint }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const latestRef = useRef(null);
@@ -40,6 +41,7 @@ const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange,
   const pointerRef = useRef(null);
   const draggingRef = useRef(false);
   const hoverRef = useRef(null);
+  const wheelRef = useRef(0);
   const { phosphor } = useTheme();
 
   // Effects:
@@ -196,6 +198,14 @@ const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange,
     onHover(null);
   };
 
+  const handleWheel = (event) => {
+    wheelRef.current += event.deltaMode === 1 ? event.deltaY * WHEEL_STEP : event.deltaY;
+    const steps = Math.trunc(wheelRef.current / WHEEL_STEP);
+    if (!steps) return;
+    wheelRef.current -= steps * WHEEL_STEP;
+    onWheel(steps);
+  };
+
   // Render:
   return (
     <Canvas
@@ -206,6 +216,7 @@ const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange,
       onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerLeave}
       onDoubleClick={handleDoubleClick}
+      onWheel={handleWheel}
     />
   );
 };

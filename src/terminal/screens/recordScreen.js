@@ -1,6 +1,6 @@
 import { placesAt } from "../hexes";
-import KINDS, { FACT_LABELS, NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
-import { HEADER_ROWS, contentRows, fit, frame, rule } from "../layout";
+import KINDS, { HEX_TAG, factLabel, NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
+import { HEADER_ROWS, contentRows, fit, frame, rule, scrolledFirst, shown } from "../layout";
 import { canScan } from "../scan";
 import wrapText, { locateCaret } from "../wrapText";
 import { FILE_HINT, FILE_KEY, highlightFor, linkSpans } from "./docScreen";
@@ -9,46 +9,52 @@ import KEYS from "./keys";
 // Constants:
 const TWO_COLUMN_MIN = 48;
 const COLUMN_GAP = 2;
-const UNKNOWN_FACTS = ["trade", "faction"];
+const RIGHT_MIN = 12;
 const SCAN_KEY = { key: "^S", label: "RESCAN", action: { type: "rescan" } };
 
-const labelWidthOf = (facts) => Math.max(...facts.map((fact) => FACT_LABELS[fact].length)) + 1;
+const labelWidthOf = (kind, facts) => Math.max(...facts.map((fact) => factLabel(kind, fact).length)) + 1;
 
-const placeholderFor = (fact) => (fact === "title" ? "UNTITLED" : UNKNOWN_FACTS.includes(fact) ? "UNKNOWN" : "");
+const placeholderFor = (fact) => (fact === "title" ? "UNTITLED" : "UNKNOWN");
 
-const slotRows = (rows, cols) => {
-  if (cols < TWO_COLUMN_MIN) {
-    const labelWidth = labelWidthOf(rows.flat());
+const slotRows = (kind, cols) => {
+  const { facts: rows, limit } = KINDS[kind];
+  const leftLabel = labelWidthOf(kind, rows.map(([fact]) => fact));
+  const rightLabel = labelWidthOf(kind, rows.map(([, fact]) => fact).filter(Boolean));
+  const half = Math.floor((cols - COLUMN_GAP) / 2);
+  const left = Math.max(limit ? leftLabel + limit : 0, half);
+  const right = left + COLUMN_GAP;
+
+  if (cols < TWO_COLUMN_MIN || cols - right < rightLabel + RIGHT_MIN) {
+    const labelWidth = labelWidthOf(kind, rows.flat());
     return rows.flat().map((fact) => [{ fact, column: 0, col: 0, width: cols, labelWidth, region: [0, Infinity] }]);
   }
 
-  const half = Math.floor((cols - COLUMN_GAP) / 2);
-  const right = half + COLUMN_GAP;
-  const leftLabel = labelWidthOf(rows.map(([fact]) => fact));
-  const rightLabel = labelWidthOf(rows.map(([, fact]) => fact).filter(Boolean));
-
   return rows.map(([first, second]) => [
-    { fact: first, column: 0, col: 0, width: half, labelWidth: leftLabel, region: [0, right] },
+    { fact: first, column: 0, col: 0, width: left, labelWidth: leftLabel, region: [0, right] },
     ...(second ? [{ fact: second, column: 1, col: right, width: cols - right, labelWidth: rightLabel, region: [right, Infinity] }] : []),
   ]);
 };
 
 const numberLines = ({ file, files, fact, focused, width, labelWidth, caret }) => {
-  const [place] = fact === "hex" && file.kind !== "place" && !focused ? placesAt(files, file.hex) : [];
   const { length } = NUMBERS[fact];
-  const value = focused ? String(file[fact] ?? "").padEnd(length) : (place?.title ?? numberLabel(file[fact], fact));
+  const [place] = fact === "hex" && file.kind !== "place" && !focused ? placesAt(files, file.hex) : [];
+  const name = place ? fit(place.title || "UNTITLED", width - labelWidth - HEX_TAG.length - length - 1) : "";
+  const from = labelWidth + (name ? name.length + 1 : 0) + HEX_TAG.length;
+  const digits = focused ? String(file[fact] ?? "").padEnd(length) : numberLabel(file[fact], fact);
   const action = { type: "open", id: place?.id, link: true };
 
   return {
-    lines: wrapText(`${" ".repeat(labelWidth)}${value}`, width).map((line, index) => ({
-      text: index ? line.text : `${FACT_LABELS[fact].padEnd(labelWidth)}${line.text.slice(labelWidth)}`,
-      spans: [
-        ...(index ? [] : [{ from: 0, to: labelWidth, tone: "dim" }]),
-        ...(place ? [{ from: index ? 0 : labelWidth, to: line.text.length, tone: "link", action }] : []),
-      ],
-      edit: index ? undefined : { field: fact, start: 0, length, from: labelWidth },
-    })),
-    cursor: focused ? { line: 0, col: labelWidth + Math.min(caret, length) } : null,
+    lines: [
+      {
+        text: `${factLabel(file.kind, fact).padEnd(labelWidth)}${name ? `${name} ` : ""}${HEX_TAG}${digits}`,
+        spans: [
+          { from: 0, to: labelWidth, tone: "dim" },
+          ...(name ? [{ from: labelWidth, to: labelWidth + name.length, tone: "link", action }] : []),
+        ],
+        edit: { field: fact, start: 0, length, from },
+      },
+    ],
+    cursor: focused ? { line: 0, col: from + Math.min(caret, length) } : null,
   };
 };
 
@@ -64,7 +70,7 @@ const textLines = ({ file, linker, fact, focused, width, labelWidth, selection, 
     lines: wrapped.map((line, index) => {
       const from = index ? 0 : labelWidth;
       return {
-        text: index ? line.text : `${FACT_LABELS[fact].padEnd(labelWidth)}${line.text.slice(labelWidth)}`,
+        text: index ? line.text : `${factLabel(file.kind, fact).padEnd(labelWidth)}${line.text.slice(labelWidth)}`,
         tone: value ? (fact === "title" ? "bright" : "normal") : "dim",
         spans: [...(index ? [] : [{ from: 0, to: labelWidth, tone: "dim" }]), ...linkSpans(line, links)],
         highlight: focused && selection.start !== selection.end ? highlightFor(line, shifted) : undefined,
@@ -110,11 +116,10 @@ const neighboursOf = (rows) => {
   return neighbours;
 };
 
-const recordScreen = ({ grid, view, file, files, linker, selection, candidate }) => {
+const recordScreen = ({ grid, view, file, files, linker, selection, candidate, scroll }) => {
   const { cols } = grid;
   const { field } = view;
-  const kind = KINDS[file.kind];
-  const rows = slotRows(kind.facts, cols);
+  const rows = slotRows(file.kind, cols);
   const caret = selection.backward ? selection.start : selection.end;
   const hasSelection = selection.start !== selection.end;
   const body = [];
@@ -139,7 +144,8 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate })
   const bodyLines = wrapText(file.body, cols);
   const bodyLinks = linker(file.body, file.id);
   const bodyCaret = locateCaret(bodyLines, field === "body" ? caret : 0);
-  const first = field === "body" ? Math.max(0, bodyCaret.line - space + 1) : 0;
+  const target = field === "body" ? bodyCaret.line : null;
+  const first = scrolledFirst(scroll, { auto: Math.max(0, (target ?? 0) - space + 1), target, total: bodyLines.length, space });
 
   bodyLines.slice(first, first + space).forEach((line) => {
     body.push({
@@ -149,12 +155,11 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate })
       edit: { field: "body", start: line.start, length: line.text.length },
     });
   });
-  if (field === "body") cursor = { row: bodyTop + bodyCaret.line - first, col: bodyCaret.col };
+  if (field === "body") cursor = shown(bodyCaret.line, first, space) && { row: bodyTop + bodyCaret.line - first, col: bodyCaret.col };
 
   return {
     ...frame({
       grid,
-      title: fit(`${kind.folder} ▸ ${file.title || "UNTITLED"}`, cols - 12),
       body,
       keys: [KEYS.back, candidate ? FILE_KEY : canScan(file.kind, field) ? SCAN_KEY : FILE_HINT, KEYS.find, KEYS.field],
       cursor: hasSelection ? null : cursor,

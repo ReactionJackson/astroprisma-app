@@ -71,6 +71,7 @@ const createDecor = ({ porthole, sounds, materials }) => {
   const built = {};
   let wanted = [];
   let clock = 0;
+  let loaded = false;
 
   desk.add(slots.left, slots.right);
 
@@ -111,7 +112,7 @@ const createDecor = ({ porthole, sounds, materials }) => {
       decor.place = place;
       decor.holder.visible = Boolean(place);
       if (!place) return;
-      decor.shownAt = clock;
+      decor.shownAt = loaded ? clock : -Infinity;
       if (!slots[place]) return;
 
       const { size = 1, turn = 0, gap = 0 } = DECOR[id];
@@ -121,6 +122,7 @@ const createDecor = ({ porthole, sounds, materials }) => {
       decor.holder.position.set((place === "left" ? -maxX : -minX) + SIDES[place] * gap, 0, 0);
       slots[place].add(decor.holder);
     });
+    loaded = true;
   };
 
   const placeDesk = ({ centre, width, height, eye }) => {

@@ -1,5 +1,5 @@
 import { formatTime } from "../calendar";
-import { boxed, contentRows, firstVisible, fit, frame, rule, spread, tabRow } from "../layout";
+import { boxed, contentRows, firstVisible, fit, frame, rule, scrolledFirst, spread, tabRow } from "../layout";
 import { martyStrip, sideWidth, withMarty } from "../marty";
 import { DELIVERIES, cartLines, countOf, countdown, deliveryById, feeLabel, hourlyStock, itemById, itemsLabel, linesOf, parcelState, restockAt, subtotalOf, waitLabel } from "../shop";
 import wrapText from "../wrapText";
@@ -58,7 +58,7 @@ const totalRow = (value, width) => entry("TOTAL", String(value), width, "bright"
 
 const isActive = (state) => RANK[state] < 2;
 
-const sortOrders = (orders, now) =>
+export const sortOrders = (orders, now) =>
   [...orders].sort((a, b) => {
     const [first, second] = [parcelState(a, now), parcelState(b, now)];
     if (RANK[first] !== RANK[second]) return RANK[first] - RANK[second];
@@ -153,7 +153,7 @@ const orderRows = (orders, now) =>
     };
   });
 
-const shopScreen = ({ grid, view, selected, orders, cart, now, remark }) => {
+const shopScreen = ({ grid, view, selected, orders, cart, now, remark, scroll }) => {
   const { cols } = grid;
   const side = sideWidth(cols) < cols;
   const width = side ? sideWidth(cols) - 1 : cols;
@@ -168,7 +168,7 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark }) => {
   const height = contentRows(grid, false) - 1 - strip.length;
   const drops = ["blank", "rule"].slice(0, Math.max(0, 5 - height));
   const space = Math.max(1, height - 4 + drops.length);
-  const first = firstVisible(selected, rows.length, space);
+  const first = scrolledFirst(scroll, { auto: firstVisible(selected, rows.length, space), target: selected, total: rows.length, space });
   const list =
     tab === "checkout"
       ? checkoutLines({ lines: basket, chosen: delivery, width, space, change: goTo("delivery") })
@@ -199,7 +199,6 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark }) => {
     ...frame({
       grid,
       gap: false,
-      title: "ASTRO-MART",
       body: side ? withMarty({ lines: [tabs(sideWidth(cols)), labels, ...column], cols, rows: height + 1, remark, now }) : [...strip, tabs(cols), labels, ...column],
       keys: {
         items: [TAB_KEY, KEYS.select, QTY_KEY, enterKey, KEYS.back],
@@ -259,7 +258,7 @@ const fitRows = (rows, room) => {
 export const orderScreen = ({ grid, view, orders, now, remark }) => {
   const { cols } = grid;
   const order = orders.find(({ id }) => id === view.id);
-  if (!order) return { ...frame({ grid, title: "ASTRO-MART", body: [], keys: [KEYS.back], gap: false }), items: [] };
+  if (!order) return { ...frame({ grid, body: [], keys: [KEYS.back], gap: false }), items: [] };
 
   const arrived = parcelState(order, now) === "arrived";
   const side = sideWidth(cols) < cols;
@@ -273,8 +272,6 @@ export const orderScreen = ({ grid, view, orders, now, remark }) => {
     ...frame({
       grid,
       gap: false,
-      title: order.collectedAt ? "ASTRO-MART ▸ DELIVERY NOTE" : "ASTRO-MART ▸ RECEIPT",
-      info: order.number,
       body: side ? withMarty({ lines: box, cols, rows: contentRows(grid, false), remark, now }) : [...strip, ...box],
       keys: [{ key: "↵", label: arrived ? "COLLECT" : "DONE", action: { type: "enter" } }, KEYS.back],
     }),

@@ -2,6 +2,7 @@ import { formatDate, formatTime } from "../calendar";
 import { fit, keyBar, pad, spread } from "../layout";
 import bootScreen from "./bootScreen";
 import chartScreen from "./chartScreen";
+import crumbLine from "./crumbs";
 import KINDS from "../kinds";
 import docScreen from "./docScreen";
 import findScreen from "./findScreen";
@@ -134,7 +135,9 @@ const buildScreen = (state) => {
   if (!screen.lines[0]?.bar) return screen;
 
   const footer = footerFor(state);
-  const lines = dialog?.type === "popup" ? overlay(screen.lines, popupBox(dialog, grid.cols), grid.cols) : [...screen.lines];
+  const crumbs = crumbLine(state, screen.info ?? "", grid.cols);
+  const base = crumbs ? screen.lines.with(1, crumbs) : screen.lines;
+  const lines = dialog?.type === "popup" ? overlay(base, popupBox(dialog, grid.cols), grid.cols) : [...base];
   lines[0] = systemBar(state);
   if (!footer) return { ...screen, lines };
 

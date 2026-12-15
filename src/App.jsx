@@ -52,7 +52,7 @@ const App = () => {
   const monitorRef = useRef(null);
   const navcom = useNavcom();
   const height = useViewportHeight();
-  const decor = useMemo(() => cabinDecor(navcom.operator), [navcom.operator]);
+  const decor = useMemo(() => cabinDecor(navcom.decor), [navcom.decor]);
 
   // Effects:
   useEffect(() => {

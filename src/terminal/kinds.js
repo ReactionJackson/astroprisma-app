@@ -1,15 +1,22 @@
 import { LAST_HEX } from "./hexes";
+import { longestRoll } from "./scan";
 
 const RECORD_FIELDS = ["hex", "title"];
 const RECORD_FACTS = [["title", "hex"]];
 const CONTACT_FACTS = [
-  ["title", "location"],
-  ["form", "style"],
-  ["build", "skin"],
-  ["hair", "mark"],
-  ["voice", "manner"],
-  ["trade", "faction"],
+  ["title", "nature"],
+  ["physique", "vocation"],
+  ["hair", "faction"],
+  ["voice", "hex"],
 ];
+const PLACE_FACTS = [
+  ["title", "air"],
+  ["type", "gravity"],
+  ["sky", "faction"],
+  ["temp", "hex"],
+];
+
+const leftLimit = (kind, facts) => longestRoll(kind, facts.map(([fact]) => fact));
 
 const KINDS = {
   log: {
@@ -17,7 +24,6 @@ const KINDS = {
     label: "LOG",
     noun: "ENTRY",
     plural: "ENTRIES",
-    prompt: "TITLE",
     fields: ["cycle", "title"],
   },
   contact: {
@@ -25,27 +31,28 @@ const KINDS = {
     label: "CONTACT",
     noun: "FILE",
     plural: "FILES",
-    prompt: "CONTACT",
     key: "C",
-    fields: ["title"],
+    fields: RECORD_FIELDS,
     facts: CONTACT_FACTS,
+    labels: { hex: "DISCOVERED" },
+    headings: { tag: "MET" },
+    limit: leftLimit("contact", CONTACT_FACTS),
   },
   place: {
     folder: "PLACES",
     label: "PLACE",
     noun: "FILE",
     plural: "FILES",
-    prompt: "PLACE",
     key: "P",
     fields: RECORD_FIELDS,
-    facts: RECORD_FACTS,
+    facts: PLACE_FACTS,
+    limit: leftLimit("place", PLACE_FACTS),
   },
   relic: {
     folder: "RELICS",
     label: "RELIC",
     noun: "FILE",
     plural: "FILES",
-    prompt: "RELIC",
     key: "R",
     fields: RECORD_FIELDS,
     facts: RECORD_FACTS,
@@ -55,7 +62,6 @@ const KINDS = {
     label: "SIGNAL",
     noun: "RECORDING",
     plural: "RECORDINGS",
-    prompt: "SIGNAL",
     key: "S",
     fields: RECORD_FIELDS,
     facts: RECORD_FACTS,
@@ -65,30 +71,37 @@ const KINDS = {
     label: "NOTE",
     noun: "NOTE",
     plural: "NOTES",
-    prompt: "TITLE",
     fields: ["title"],
   },
 };
 
-export const FACT_LABELS = {
+const FACT_LABELS = {
   title: "NAME",
   hex: "LOCATION",
-  location: "LOCATION",
-  form: "FORM",
-  style: "STYLE",
-  build: "BUILD",
-  skin: "SKIN",
+  physique: "BODY",
   hair: "HAIR",
-  mark: "MARK",
   voice: "VOICE",
-  manner: "MANNER",
-  trade: "TRADE",
+  nature: "NATURE",
+  vocation: "VOCATION",
   faction: "FACTION",
+  type: "TYPE",
+  sky: "SKY",
+  temp: "TEMP",
+  air: "AIR",
+  gravity: "GRAVITY",
 };
 
-export const NUMBERS = { cycle: { label: "CYCLE", max: 999, length: 3 }, hex: { label: "HEX", max: LAST_HEX, length: 2 } };
+const TITLE_MAX_LENGTH = 80;
+
+export const factLabel = (kind, fact) => KINDS[kind].labels?.[fact] ?? FACT_LABELS[fact];
+
+export const limitOf = (kind, field) => (KINDS[kind]?.facts?.some(([left]) => left === field) && KINDS[kind].limit) || TITLE_MAX_LENGTH;
+
+export const NUMBERS = { cycle: { label: "CYCLE", max: 999, length: 3 }, hex: { label: "HEX", max: LAST_HEX, length: 2, optional: true } };
 
 export const NUMBER_FIELDS = Object.keys(NUMBERS);
+
+export const HEX_TAG = "H";
 
 export const capNumber = (field, digits) => {
   const { length, max } = NUMBERS[field];

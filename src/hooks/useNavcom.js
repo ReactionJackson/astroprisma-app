@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { nextDate, randomEpoch } from "../terminal/calendar";
+import { decorFrom } from "../terminal/decor";
 import { scanMissing } from "../terminal/scan";
 import { createOrder, itemById, linesOf } from "../terminal/shop";
 import createId from "../utils/createId";
@@ -7,6 +8,7 @@ import usePersistentState from "./usePersistentState";
 
 // Constants:
 const LEGACY_KEY = "terminal:entries";
+const OPERATORS_KEY = "navcom:operators";
 
 const filesKey = (id) => `navcom:files:${id}`;
 
@@ -21,16 +23,16 @@ const newOperator = ({ name, vessel = "", system = "" }) => ({
   createdAt: Date.now(),
 });
 
-const readLegacy = () => {
+const readList = (key) => {
   try {
-    return JSON.parse(localStorage.getItem(LEGACY_KEY)) ?? [];
+    return JSON.parse(localStorage.getItem(key)) ?? [];
   } catch {
     return [];
   }
 };
 
 const migrateLegacy = () => {
-  const legacy = readLegacy();
+  const legacy = readList(LEGACY_KEY);
   if (!legacy.length) return [];
 
   const operator = newOperator({ name: "CAPTAIN" });
@@ -45,7 +47,8 @@ const migrateLegacy = () => {
 };
 
 const useNavcom = () => {
-  const [operators, setOperators] = usePersistentState("navcom:operators", migrateLegacy);
+  const [operators, setOperators] = usePersistentState(OPERATORS_KEY, migrateLegacy);
+  const [decor, setDecor] = usePersistentState("navcom:decor", () => decorFrom(readList(OPERATORS_KEY)));
   const [operatorId, setOperatorId] = useState(null);
   const [files, setFiles] = usePersistentState(operatorId && filesKey(operatorId), []);
   const [orders, setOrders] = usePersistentState(operatorId && ordersKey(operatorId), []);
@@ -56,6 +59,8 @@ const useNavcom = () => {
 
   const updateOperator = (changes) =>
     setOperators((previous) => previous.map((item) => (item.id === operatorId ? { ...item, ...changes } : item)));
+
+  const updateDecor = (changes) => setDecor((previous) => ({ ...previous, ...changes }));
 
   const addOperator = (details) => {
     const created = newOperator(details);
@@ -71,7 +76,7 @@ const useNavcom = () => {
   };
 
   const createFile = (kind, { title, cycle, body, ...facts }) => {
-    const file = { id: createId(), kind, title, ...scanMissing({ kind }), ...facts, body: body ?? "", date, createdAt: Date.now() };
+    const file = { id: createId(), kind, title, ...scanMissing({ kind, ...facts }), ...facts, body: body ?? "", date, createdAt: Date.now() };
 
     if (kind === "log") {
       file.cycle = cycle;
@@ -105,6 +110,8 @@ const useNavcom = () => {
     addOperator,
     removeOperator,
     updateOperator,
+    decor,
+    updateDecor,
     logIn: setOperatorId,
     logOut: () => setOperatorId(null),
     createFile,

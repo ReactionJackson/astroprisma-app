@@ -22,20 +22,25 @@ export const DECOR_SLOTS = {
   porthole: { label: "PORTHOLE", options: PORTHOLE },
 };
 
-const optionIn = (slot, operator) => DECOR_SLOTS[slot].options.find(({ id }) => id === (operator?.[slot] ?? "")) ?? NONE;
+const optionIn = (slot, decor) => DECOR_SLOTS[slot].options.find(({ id }) => id === (decor[slot] ?? "")) ?? NONE;
 
-export const decorName = (operator, slot) => optionIn(slot, operator).name;
+export const decorName = (decor, slot) => optionIn(slot, decor).name;
 
-export const nextDecor = (operator, slot) => {
+export const nextDecor = (decor, slot) => {
   const { options, other } = DECOR_SLOTS[slot];
-  const taken = other && operator[other];
-  const start = options.indexOf(optionIn(slot, operator));
+  const taken = other && decor[other];
+  const start = options.indexOf(optionIn(slot, decor));
   const order = options.map((_, step) => options[(start + step + 1) % options.length]);
   return order.find(({ id }) => !id || id !== taken).id;
 };
 
-export const cabinDecor = (operator) => ({
-  left: operator?.deskLeft || null,
-  right: operator?.deskRight || null,
-  porthole: optionIn("porthole", operator).show,
+export const cabinDecor = (decor) => ({
+  left: decor.deskLeft || null,
+  right: decor.deskRight || null,
+  porthole: optionIn("porthole", decor).show,
 });
+
+export const decorFrom = (operators) => {
+  const owner = operators.find((operator) => Object.keys(DECOR_SLOTS).some((slot) => operator[slot]));
+  return owner ? Object.fromEntries(Object.keys(DECOR_SLOTS).map((slot) => [slot, owner[slot] ?? ""])) : {};
+};

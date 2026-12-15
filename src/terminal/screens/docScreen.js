@@ -1,7 +1,7 @@
 import { formatDate, formatTime } from "../calendar";
 import { placesAt } from "../hexes";
 import KINDS, { NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
-import { HEADER_ROWS, contentRows, fit, frame } from "../layout";
+import { HEADER_ROWS, contentRows, fit, frame, scrolledFirst, shown } from "../layout";
 import wrapText, { locateCaret } from "../wrapText";
 import KEYS from "./keys";
 
@@ -65,34 +65,9 @@ const metaLine = ({ file, files, field, cols }) => {
   return { line: { text: fit(text, cols), tone: "dim", spans }, fieldStarts };
 };
 
-const namedIn = (file, files, linker) => {
-  const ids = [...new Set([file.title, file.body].flatMap((text) => linker(text, file.id)).map(({ id }) => id))];
-  return ids.map((id) => files.find((item) => item.id === id)).filter(Boolean);
-};
-
-const mentionLine = ({ file, files, linker, cols }) => {
-  const references = file.kind === "log" ? namedIn(file, files, linker) : [];
-  if (!references.length) return null;
-
-  const spans = [];
-  let text = "MENTIONS  ";
-  references.forEach((reference, index) => {
-    const name = reference.kind === "log" ? `CYC ${numberLabel(reference.cycle, "cycle")}` : reference.title || "UNTITLED";
-    const piece = `${index ? " · " : ""}${name}`;
-    if (text.length + piece.length > cols - 4) return;
-    const from = text.length + (index ? 3 : 0);
-    spans.push({ from, to: from + name.length, tone: "link", action: { type: "open", id: reference.id } });
-    text += piece;
-  });
-  const hidden = references.length - spans.length;
-  if (hidden) text += ` +${hidden}`;
-  return { text, tone: "dim", spans };
-};
-
-const docScreen = ({ grid, view, file, files, linker, selection, candidate }) => {
+const docScreen = ({ grid, view, file, files, linker, selection, candidate, scroll }) => {
   const { cols } = grid;
   const { field } = view;
-  const kind = KINDS[file.kind];
   const hasSelection = selection.start !== selection.end;
   const caret = selection.backward ? selection.start : selection.end;
   const highlight = (line, lineField) =>
@@ -102,7 +77,6 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
   const titleLines = wrapText(file.title || (field === "title" ? "" : "UNTITLED"), cols);
   const titleLinks = linker(file.title, file.id);
   const titleRow = body.length;
-  const mentions = mentionLine({ file, files, linker, cols });
 
   titleLines.forEach((line) => {
     body.push({
@@ -114,7 +88,6 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
       edit: { field: "title", start: line.start, length: line.text.length },
     });
   });
-  if (mentions) body.push(mentions);
   body.push({ text: "" });
 
   const bodyRow = body.length;
@@ -122,7 +95,8 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
   const bodyLinks = linker(file.body, file.id);
   const space = Math.max(1, contentRows(grid) - bodyRow);
   const bodyCaret = locateCaret(bodyLines, field === "body" ? caret : 0);
-  const first = field === "body" ? Math.max(0, bodyCaret.line - space + 1) : 0;
+  const target = field === "body" ? bodyCaret.line : null;
+  const first = scrolledFirst(scroll, { auto: Math.max(0, (target ?? 0) - space + 1), target, total: bodyLines.length, space });
 
   bodyLines.slice(first, first + space).forEach((line) => {
     body.push({
@@ -138,13 +112,11 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
     ? { row: 0, col: meta.fieldStarts[field] + Math.min(caret, NUMBERS[field].length) }
     : field === "title"
       ? { row: titleRow + titleCaret.line, col: titleCaret.col }
-      : { row: bodyRow + bodyCaret.line - first, col: bodyCaret.col };
-  const name = file.kind === "log" ? `CYC ${numberLabel(file.cycle, "cycle")}` : file.title || "UNTITLED";
+      : shown(bodyCaret.line, first, space) && { row: bodyRow + bodyCaret.line - first, col: bodyCaret.col };
 
   return {
     ...frame({
       grid,
-      title: fit(`${file.kind === "log" ? "LOG" : kind.folder} ▸ ${name}`, cols - 12),
       body,
       keys: [KEYS.back, candidate ? FILE_KEY : FILE_HINT, KEYS.find, KEYS.field],
       cursor: hasSelection ? null : cursor,

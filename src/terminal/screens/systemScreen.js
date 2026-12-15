@@ -27,7 +27,7 @@ const two = (value) => String(value).padStart(2, "0");
 
 const leader = (label, value) => `${label} ${".".repeat(LEADER - label.length)} ${value}`;
 
-const optionGroups = (operator) =>
+const optionGroups = (decor) =>
   GROUPS.map(({ title, options }, group) => {
     const start = GROUPS.slice(0, group).reduce((total, earlier) => total + earlier.options.length, 0);
     return {
@@ -36,7 +36,7 @@ const optionGroups = (operator) =>
         ...option,
         index: start + offset,
         digit: String(start + offset + 1),
-        count: option.action.type === "decor" ? decorName(operator, option.action.slot) : undefined,
+        count: option.action.type === "decor" ? decorName(decor, option.action.slot) : undefined,
       })),
     };
   });
@@ -62,7 +62,7 @@ const clock = (milliseconds) => {
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 };
 
-const systemScreen = ({ grid, operator, operators, date, now, uptime, storage, selected }) => {
+const systemScreen = ({ grid, operator, operators, decor, date, now, uptime, storage, selected }) => {
   const { cols } = grid;
   const narrow = cols < 48;
   const position = operators.findIndex(({ id }) => id === operator.id) + 1;
@@ -80,11 +80,11 @@ const systemScreen = ({ grid, operator, operators, date, now, uptime, storage, s
       spans: [{ from: 0, to: LEADER + 1, tone: "dim" }],
     })),
     { text: "" },
-    ...optionLines(optionGroups(operator), selected, cols),
+    ...optionLines(optionGroups(decor), selected, cols),
   ];
 
   return {
-    ...frame({ grid, title: "SETTINGS", info: "NT-64", body, keys: [KEYS.select, KEYS.open, KEYS.back] }),
+    ...frame({ grid, info: "NT-64", body, keys: [KEYS.select, KEYS.open, KEYS.back] }),
     items: OPTIONS.map(({ action }) => action),
     digits: OPTIONS.map((_, index) => String(index + 1)),
     across: menuColumns(cols).columns === 2 ? acrossColumns(GROUPS[0].options.length, OPTIONS.length) : undefined,

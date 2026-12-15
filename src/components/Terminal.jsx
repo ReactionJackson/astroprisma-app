@@ -3,9 +3,8 @@ import styled from "styled-components";
 import { lineColumn, spanAt } from "../crt/drawText";
 import { nextDecor } from "../terminal/decor";
 import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange } from "../terminal/editText";
-import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, capNumber, validNumber } from "../terminal/kinds";
+import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, capNumber, limitOf, validNumber } from "../terminal/kinds";
 import { editAt, editsOf, fit } from "../terminal/layout";
-import { placesAt } from "../terminal/hexes";
 import { createLinker } from "../terminal/links";
 import { collectLine, greeting, martyLine, purchaseLine } from "../terminal/marty";
 import { canScan, rescan, scanMissing, settle, settles } from "../terminal/scan";
@@ -33,7 +32,6 @@ const NOTICE_MS = 8000;
 const CHIRP_GAP_MS = 350;
 const SHOP_VIEWS = ["shop", "order"];
 const FLASH_MS = 2600;
-const TITLE_MAX_LENGTH = 80;
 const DOC_NEIGHBOURS = { title: { down: "body" }, body: { up: "title" } };
 const NAME_MAX_LENGTH = 32;
 const DIALOG_MAX_LENGTH = 40;
@@ -101,6 +99,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const [cart, setCart] = useState({});
   const [grid, setGrid] = useState(null);
   const [hover, setHover] = useState(null);
+  const [scroll, setScroll] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [poweredAt, setPoweredAt] = useState(0);
   const frameRef = useRef(null);
@@ -108,6 +107,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const pendingSelectionRef = useRef(null);
   const dragRef = useRef(null);
   const pressRef = useRef(null);
+  const tappedRef = useRef(null);
   const goalColumnRef = useRef(null);
   const { operators, operator, files, orders, lastLog, date } = navcom;
   const arrival = orders.find((order) => !order.collectedAt && now >= order.arrivesAt && now - order.arrivesAt < NOTICE_MS);
@@ -118,6 +118,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const caret = selection.backward ? selection.start : selection.end;
   const hasSelection = selection.start !== selection.end;
   const picked = file && hasSelection && !NUMBER_FIELDS.includes(view.field) ? fieldText.slice(selection.start, selection.end) : "";
+  const scrollKey = [view.name, view.kind, view.tab, view.id].join(":");
   const screen = buildScreen({
     powered,
     grid,
@@ -126,6 +127,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     elapsed: now - (view.startedAt ?? now),
     operators,
     operator,
+    decor: navcom.decor,
     files,
     orders,
     cart,
@@ -141,6 +143,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     dialog,
     flash,
     hover: view.name === "chart" ? hover : null,
+    scroll: scroll?.key === scrollKey ? scroll : null,
     date,
     lastLog,
     uptime: now - poweredAt,
@@ -174,7 +177,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
         ? DIALOG_MAX_LENGTH
         : view.name === "login"
           ? NAME_MAX_LENGTH
-          : TITLE_MAX_LENGTH;
+          : limitOf(file?.kind ?? view.kind, activeField);
 
   // Effects:
   useEffect(() => {
@@ -244,8 +247,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setSelection(range);
   };
 
-  const enter = (next, nextSelected = 0, leaving = { view, selected }) => {
-    setHistory((previous) => [...previous, { ...leaving, selection }]);
+  const enter = (next, nextSelected = 0, leaving = { view, selected: tappedRef.current ?? selected }) => {
+    if (leaving) setHistory((previous) => [...previous, { ...leaving, selection }]);
     setView({ ...next, startedAt: Date.now() });
     setSelected(nextSelected);
     setDraft("");
@@ -271,8 +274,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
     focusInput();
   };
 
-  const focusField = (field, position) => {
-    settleFacts();
+  const focusField = (field, position, current = file) => {
+    settleFacts(current);
     setView((current) => ({ ...current, field }));
     select(caretAt(position));
     focusInput();
@@ -286,16 +289,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
     playKey("enter");
     if (Object.keys(missing).length) navcom.updateFile(id, missing);
     enterDoc(id, field, at ?? String(target[field] ?? "").length);
-  };
-
-  const openHex = (number) => {
-    const place = placesAt(files, number)[0];
-    if (place) {
-      openFile(place.id);
-      return;
-    }
-    playKey("key");
-    showFlash(`NOTHING FILED AT HEX ${numberValue(number, "hex")}`);
   };
 
   const goBack = () => {
@@ -319,6 +312,16 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setDialog(null);
     goalColumnRef.current = null;
     if (previous.view.name === "doc") select(previous.selection);
+  };
+
+  const jump = ({ view: next, at = 0 }) => {
+    const [root = { view: { name: "home" }, selected: 0 }] = history;
+
+    settleFacts();
+    playKey("enter");
+    setHistory([]);
+    if (next.name === "home") enter(root.view, root.selected, null);
+    else enter(next, at, root);
   };
 
   const ask = (next) => {
@@ -399,7 +402,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const blockingField = (field) =>
     promptFields
       .slice(0, promptFields.indexOf(field))
-      .find((name) => NUMBER_FIELDS.includes(name) && !validNumber(name, entry[name]));
+      .find((name) => NUMBER_FIELDS.includes(name) && !(NUMBERS[name].optional && !entry[name]) && !validNumber(name, entry[name]));
 
   const holdPrompt = (field) => {
     const { label, max } = NUMBERS[field];
@@ -451,7 +454,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     event.preventDefault();
     playKey("key");
     setSelected(items.length - 1);
-    setEntry((current) => ({ ...current, field, [field]: `${current[field]}${typed}`.slice(0, numeric ? NUMBERS[field].length : TITLE_MAX_LENGTH) }));
+    setEntry((current) => ({ ...current, field, [field]: `${current[field]}${typed}`.slice(0, numeric ? NUMBERS[field].length : limitOf(view.kind, field)) }));
     focusInput();
   };
 
@@ -537,10 +540,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
     select(caretAt(changes[view.field].length));
   };
 
-  const settleFacts = () => {
-    if (!file || !settles(view.field)) return;
-    const changes = settle(file);
-    if (Object.keys(changes).length) navcom.updateFile(file.id, changes);
+  const settleFacts = (current = file) => {
+    if (!current || !settles(current.kind, view.field)) return;
+    const changes = settle(current);
+    if (Object.keys(changes).length) navcom.updateFile(current.id, changes);
   };
 
   const changeCart = (id, step) => {
@@ -662,17 +665,17 @@ const Terminal = ({ powered, sounds, navcom }) => {
     focusInput();
   };
 
-  const nextField = (step, quiet = false) => {
+  const nextField = (step, quiet = false, current = file) => {
     const order = [...(screen.order ?? KINDS[file.kind].fields), "body"];
     const next = order[(order.indexOf(view.field) + step + order.length) % order.length];
 
     if (!quiet) playKey("key");
-    focusField(next, String(file[next] ?? "").length);
+    focusField(next, String(current[next] ?? "").length, current);
   };
 
   const writeField = (raw, range, key) => {
     let value = isBody ? raw : raw.replace(/\n/g, " ");
-    if (!isBody && !isNumber) value = value.toUpperCase().slice(0, TITLE_MAX_LENGTH);
+    if (!isBody && !isNumber) value = value.toUpperCase().slice(0, maxLength);
     if (isNumber) value = capNumber(view.field, value.replace(/\D/g, "").slice(0, maxLength));
     if (value === fieldText && key.length === 1) return;
 
@@ -682,10 +685,15 @@ const Terminal = ({ powered, sounds, navcom }) => {
     } else playKey("key");
     goalColumnRef.current = null;
     select({ ...range, start: Math.min(range.start, value.length), end: Math.min(range.end, value.length) });
-    if (isNumber && validNumber(view.field, value) && fieldText.length < maxLength) nextField(1, true);
+    if (isNumber && validNumber(view.field, value) && fieldText.length < maxLength) nextField(1, true, { ...file, [view.field]: value });
   };
 
   const writeInput = (raw, key) => {
+    if (inputTarget === "prompt" && isNumber && NUMBERS[promptField].optional && !inputText && /^[A-Z]$/i.test(key)) {
+      playKey("key");
+      setEntry((current) => ({ ...current, field: "title", title: `${current.title}${key.toUpperCase()}`.slice(0, limitOf(view.kind, "title")) }));
+      return;
+    }
     let value = raw.replace(/\n/g, " ").toUpperCase();
     if (isNumber) value = value.replace(/\D/g, "");
     value = value.slice(0, maxLength);
@@ -724,10 +732,15 @@ const Terminal = ({ powered, sounds, navcom }) => {
       case "open":
         return openFile(action.id, action);
       case "hex":
-        return openHex(action.id);
+        return playKey("key");
+      case "shipAt":
+        playKey("enter");
+        return navcom.updateOperator({ shipHex: action.id });
       case "go":
         playKey("enter");
         return enter(action.view);
+      case "jump":
+        return jump(action);
       case "prompt":
         setSelected(items.length - 1);
         return focusInput();
@@ -771,7 +784,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return askSetting(action.field);
       case "decor":
         playKey("key");
-        return navcom.updateOperator({ [action.slot]: nextDecor(operator, action.slot) });
+        return navcom.updateDecor({ [action.slot]: nextDecor(navcom.decor, action.slot) });
       case "eraseOperator":
         return askOperatorErase(operator);
       case "field":
@@ -888,26 +901,22 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const handlePromptKey = (event) => {
     const { key } = event;
-    const back = key === "ArrowLeft" || (key === "Tab" && event.shiftKey) || (key === "Backspace" && !inputText);
     const blank = promptFields.every((field) => !entry[field]);
 
     if (key === "Escape") {
       event.preventDefault();
       goBack();
-    } else if (blank && (key === "ArrowLeft" || key === "ArrowRight") && screen.shortcuts?.[key]) {
+    } else if (screen.shortcuts?.[key]) {
       event.preventDefault();
-      run(screen.shortcuts[key]);
+      if (blank) run(screen.shortcuts[key]);
     } else if (key === "ArrowUp") {
       moveSelection(event, -1);
-    } else if (back) {
+    } else if (key === "Backspace" && !inputText) {
       event.preventDefault();
       movePrompt(-1);
     } else if (key === "Enter") {
       event.preventDefault();
       advancePrompt();
-    } else if (key === "ArrowRight" || key === "Tab") {
-      event.preventDefault();
-      movePrompt(1);
     } else typeInto(event);
   };
 
@@ -980,6 +989,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const handleKeyDown = (event) => {
     const { key } = event;
+    setScroll((current) => (current && !current.follow ? { ...current, follow: true } : current));
     const arrow = !inputTarget && dialog?.type !== "choose" && isPrintable(event) && WASD[key.toLowerCase()];
 
     if (arrow) return handleKeyDown({ key: arrow, preventDefault: () => event.preventDefault() });
@@ -1047,6 +1057,16 @@ const Terminal = ({ powered, sounds, navcom }) => {
     return null;
   };
 
+  const runTapped = (action, rowAction) => {
+    const index = [action, rowAction].map((each) => items.findIndex((item) => sameAction(item, each))).find((found) => found >= 0);
+    if (index === undefined) return run(action);
+
+    setSelected(index);
+    tappedRef.current = index;
+    run(action);
+    tappedRef.current = null;
+  };
+
   const handleTap = (point) => {
     const line = screen.lines[point.row];
     const action = line ? (spanAt(line, point.cell - lineColumn(line, grid.cols))?.action ?? line.action) : null;
@@ -1060,11 +1080,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
     if (action?.link) {
-      pressRef.current = { action, row: point.row, cell: point.cell };
+      pressRef.current = { action, rowAction: line.action, row: point.row, cell: point.cell };
     } else if (action && action.type !== "none") {
-      const index = items.findIndex((item) => sameAction(item, action));
-      if (index >= 0) setSelected(index);
-      run(action);
+      runTapped(action, line.action);
       return;
     }
     if (dialog) return;
@@ -1116,10 +1134,17 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const handleRelease = (point) => {
     const press = pressRef.current;
     pressRef.current = null;
-    if (press && press.row === point.row && press.cell === point.cell) run(press.action);
+    if (press && press.row === point.row && press.cell === point.cell) runTapped(press.action, press.rowAction);
   };
 
   const handleHover = (point) => setHover(point);
+
+  const handleWheel = (step) => {
+    const bar = screen.scrollbar;
+    if (!bar || dialog) return;
+    const first = Math.min(Math.max(bar.first + step, 0), Math.max(0, bar.total - bar.rows));
+    if (first !== bar.first) setScroll({ key: scrollKey, first, follow: false });
+  };
 
   const handleChange = (event) => {
     const raw = event.target.value;
@@ -1167,6 +1192,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
         onDrag={handleDrag}
         onRelease={handleRelease}
         onHover={handleHover}
+        onWheel={handleWheel}
         onPrint={handlePrint}
       />
       {NATIVE_INPUT && (

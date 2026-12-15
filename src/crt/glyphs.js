@@ -162,6 +162,12 @@ const SHAPES = {
       [x + width * 0.8, y + height / 2],
       [x + width * 0.25, y + height * 0.65],
     ]),
+  "▶": (context, { x, y, width, height }) =>
+    polygon(context, [
+      [x + width * 0.2, y + height * 0.3],
+      [x + width * 0.85, y + height / 2],
+      [x + width * 0.2, y + height * 0.7],
+    ]),
   "◆": (context, { x, y, width, height }) =>
     polygon(context, [
       [x + width / 2, y + height * 0.3],

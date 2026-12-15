@@ -8,7 +8,7 @@ import KEYS from "./keys";
 // Constants:
 const WRITE = [{ digit: "1", kind: "log" }, { digit: "2", database: true }, { digit: "3", kind: "note" }];
 const SHIP = [
-  { digit: "4", label: "NAV CHART", action: { type: "go", view: { name: "chart" } } },
+  { digit: "4", label: "NAV CHART", chart: true, action: { type: "go", view: { name: "chart" } } },
   { digit: "5", label: "ASTRO-MART", shop: true },
   { digit: "6", label: "SETTINGS", action: { type: "go", view: { name: "system" } } },
 ];
@@ -29,9 +29,15 @@ const shopItem = (item, orders, now) => {
   return { ...item, count, total: count && (arrived || flying), action: { type: "shop", tab: arrived ? "orders" : "items" } };
 };
 
-const menuItems = (files, orders, now) =>
+const chartItem = (item, operator) => {
+  const hex = operator.shipHex && numberLabel(operator.shipHex);
+  return hex ? { ...item, count: `SHIP @ ${hex}`, total: hex } : item;
+};
+
+const menuItems = ({ files, orders, now, operator }) =>
   MENU.map((item, index) => {
     if (item.shop) return { ...shopItem(item, orders, now), index };
+    if (item.chart) return { ...chartItem(item, operator), index };
     if (item.database) {
       const count = files.filter(({ kind }) => DATABASE_KINDS.includes(kind)).length;
       return {
@@ -112,7 +118,7 @@ const lastEntryLines = (files, cols, room) => {
 
 const homeScreen = ({ grid, operator, files, orders, selected, now }) => {
   const { cols } = grid;
-  const items = menuItems(files, orders, now);
+  const items = menuItems({ files, orders, now, operator });
   const arrived = waiting(orders, now).length;
   const body = menuLines(items, selected, cols);
   const room = contentRows(grid) - body.length - 1;

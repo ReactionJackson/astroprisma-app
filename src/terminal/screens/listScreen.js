@@ -1,21 +1,14 @@
-import KINDS, { DATABASE_KINDS, FACT_LABELS, NUMBERS, numberLabel } from "../kinds";
-import { contentRows, firstVisible, fit, frame, spread, tabRow } from "../layout";
+import KINDS, { DATABASE_KINDS, HEX_TAG, NUMBERS, numberLabel } from "../kinds";
+import { contentRows, firstVisible, fit, frame, scrolledFirst, tabRow } from "../layout";
 import KEYS from "./keys";
 
 // Constants:
-const HEADINGS = { cycle: "CYCLE", hex: "HEX" };
-const PROMPT_KEYS = [
-  { key: "↵", label: "NEXT", action: { type: "enter" } },
-  { key: "←", label: "PREV", action: { type: "none" } },
-  KEYS.back,
-];
+const HEADINGS = { cycle: "CYC", tag: "LOC", title: "TITLE" };
 const VIEW_KEY = { key: "←→", label: "VIEW", action: { type: "none" } };
-const TAILS = { contact: "location" };
 
-const columnsFor = (kind, narrow) => {
-  if (kind === "log") return { cycle: 0, title: 7 };
-  if (!KINDS[kind].fields.includes("hex")) return { title: 0 };
-  return narrow ? { hex: 0, title: 4 } : { hex: 0, title: 5 };
+const columnsFor = (kind) => {
+  if (kind === "log") return { cycle: 0, title: 5 };
+  return KINDS[kind].fields.includes("hex") ? { tag: 0, hex: HEX_TAG.length, title: 5 } : { title: 0 };
 };
 
 const databaseTabs = (kind, cols) =>
@@ -24,20 +17,17 @@ const databaseTabs = (kind, cols) =>
     cols,
   );
 
-const withLeader = (text, cols, tail) =>
-  text.length + tail.length + 2 >= cols ? fit(`${text}${tail}`, cols) : `${text} ${".".repeat(cols - text.length - tail.length - 1)}${tail}`;
-
 const place = (columns, values) =>
   Object.entries(columns).reduce((text, [field, column]) => `${text.padEnd(column)}${values[field] ?? ""}`, "");
 
 const promptLine = ({ kind, columns, entry, width }) => {
-  const values = {};
-  const spans = [];
+  const values = columns.tag === undefined ? {} : { tag: HEX_TAG };
+  const spans = columns.tag === undefined ? [] : [{ from: columns.tag, to: columns.tag + HEX_TAG.length, tone: "dim" }];
   const typedIn = (field) => (field === "title" ? entry.title.slice(-width) : entry[field]);
 
   KINDS[kind].fields.forEach((field) => {
     const typed = typedIn(field);
-    const shown = typed || (field === "title" ? KINDS[kind].prompt : "0".repeat(NUMBERS[field].length));
+    const shown = typed || (field === "title" ? `NEW ${KINDS[kind].label}` : "0".repeat(NUMBERS[field].length));
     const from = columns[field];
 
     values[field] = shown;
@@ -48,33 +38,24 @@ const promptLine = ({ kind, columns, entry, width }) => {
   return { line: { text: place(columns, values), spans, action: { type: "prompt" } }, col: columns[field] + typedIn(field).length };
 };
 
-const listScreen = ({ grid, view, files, selected, entry }) => {
+const listScreen = ({ grid, view, files, selected, entry, scroll }) => {
   const { cols } = grid;
-  const kind = KINDS[view.kind];
   const inDatabase = DATABASE_KINDS.includes(view.kind);
-  const columns = columnsFor(view.kind, cols < 48);
+  const columns = columnsFor(view.kind);
   const titleWidth = cols - columns.title - 1;
   const listed = files.filter((file) => file.kind === view.kind);
-  const headings = { ...HEADINGS, title: inDatabase ? "NAME" : "TITLE" };
-  const tailFact = TAILS[view.kind];
-  const heading = tailFact ? spread(place(columns, headings), FACT_LABELS[tailFact], cols) : place(columns, headings);
+  const heading = place(columns, { ...HEADINGS, ...KINDS[view.kind].headings, title: inDatabase ? "NAME" : HEADINGS.title });
   const tabs = inDatabase ? [databaseTabs(view.kind, cols)] : [];
   const space = Math.max(1, contentRows(grid) - 2 - tabs.length);
-  const first = firstVisible(Math.min(selected, listed.length - 1), listed.length, space);
+  const target = Math.min(selected, listed.length - 1);
+  const first = scrolledFirst(scroll, { auto: firstVisible(target, listed.length, space), target, total: listed.length, space });
   const onPrompt = selected === listed.length;
   const body = [...tabs, { text: fit(heading, cols), tone: "dim" }];
 
   listed.slice(first, first + space).forEach((file, offset) => {
-    const tail = tailFact && file[tailFact] ? ` ${fit(file[tailFact], Math.floor(cols / 3))}` : "";
-    const row = place(columns, {
-      cycle: numberLabel(file.cycle, "cycle"),
-      hex: numberLabel(file.hex),
-      title: fit(file.title || "UNTITLED", titleWidth - (tail ? tail.length + 3 : 0)),
-    });
-    const text = tail ? withLeader(row, cols, tail) : fit(row, cols);
+    const values = { cycle: numberLabel(file.cycle, "cycle"), tag: HEX_TAG, hex: numberLabel(file.hex), title: file.title || "UNTITLED" };
     body.push({
-      text,
-      spans: tail ? [{ from: row.length, to: text.length - tail.length, tone: "dim" }] : undefined,
+      text: fit(place(columns, values), cols),
       action: { type: "open", id: file.id },
       inverted: first + offset === selected,
       tone: file.title ? undefined : "dim",
@@ -90,9 +71,8 @@ const listScreen = ({ grid, view, files, selected, entry }) => {
   return {
     ...frame({
       grid,
-      title: inDatabase ? "DATABASE" : kind.folder,
       body,
-      keys: onPrompt ? PROMPT_KEYS : [...(inDatabase ? [VIEW_KEY] : []), KEYS.select, KEYS.open, KEYS.erase, KEYS.find, KEYS.back],
+      keys: [...(inDatabase ? [VIEW_KEY] : []), KEYS.select, KEYS.open, KEYS.erase, KEYS.find, KEYS.back],
       cursor: onPrompt ? { row: promptRow, col: prompt.col } : null,
       scrollbar: { top: tabs.length + 1, rows: space, first, total: listed.length },
     }),

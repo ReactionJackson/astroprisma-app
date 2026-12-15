@@ -19,6 +19,14 @@ export const rule = (width, label = "") =>
 export const firstVisible = (index, count, size) =>
   Math.max(0, Math.min(index - Math.floor(size / 2), count - size));
 
+export const scrolledFirst = (scroll, { auto, target, total, space }) => {
+  if (!scroll) return auto;
+  const anchor = scroll.follow && target !== null ? Math.min(Math.max(scroll.first, target - space + 1), target) : scroll.first;
+  return Math.min(Math.max(anchor, 0), Math.max(0, total - space));
+};
+
+export const shown = (line, first, space) => line >= first && line < first + space;
+
 export const contentRows = (grid, gap = true) => grid.rows - HEADER_ROWS - (gap ? 2 : 1);
 
 export const menuColumns = (cols) => (cols >= 40 ? { columns: 2, width: Math.floor((cols - 4) / 2) } : { columns: 1, width: cols - 2 });
@@ -88,7 +96,7 @@ const headingLine = (title, info, back, cols) => ({
   spans: back ? [{ from: 0, to: 3, action: KEYS.back.action }] : [],
 });
 
-export const frame = ({ grid, title, heading, info = "", status = BLANK, body, keys = [], footer, cursor = null, scrollbar = null, gap = true }) => {
+export const frame = ({ grid, title = "", heading, info = "", status = BLANK, body, keys = [], footer, cursor = null, scrollbar = null, gap = true }) => {
   const rows = contentRows(grid, gap);
   const filled = [...body.slice(0, rows), ...Array.from({ length: Math.max(0, rows - body.length) }, () => BLANK)];
 
@@ -103,6 +111,7 @@ export const frame = ({ grid, title, heading, info = "", status = BLANK, body, k
     ],
     cursor: cursor && { row: cursor.row + HEADER_ROWS, col: cursor.col },
     scrollbar: scrollbar ? { col: grid.cols, ...scrollbar, row: scrollbar.top + HEADER_ROWS } : null,
+    info,
   };
 };
 

@@ -3,7 +3,7 @@ import styled from "styled-components";
 import { lineColumn, spanAt } from "../crt/drawText";
 import { formatTime } from "../terminal/calendar";
 import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange } from "../terminal/editText";
-import KINDS, { FILING_KINDS, NUMBERS, NUMBER_FIELDS, NUMBER_LENGTH, capNumber, caretStart, hasText, validNumber } from "../terminal/kinds";
+import KINDS, { FILING_KINDS, NUMBERS, NUMBER_FIELDS, NUMBER_LENGTH, capNumber, validNumber } from "../terminal/kinds";
 import { fit } from "../terminal/layout";
 import { placesAt } from "../terminal/hexes";
 import { createLinker } from "../terminal/links";
@@ -28,6 +28,7 @@ import wrapText, { locateCaret } from "../terminal/wrapText";
 import CrtScreen from "./CrtScreen";
 
 // Constants:
+const WASD = { w: "ArrowUp", a: "ArrowLeft", s: "ArrowDown", d: "ArrowRight" };
 const BOOT_DELAY_MS = 900;
 const FAST_TICK_MS = 50;
 const TICK_MS = 1000;
@@ -282,7 +283,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     if (!target) return;
 
     playKey("enter");
-    enterDoc(id, field, at ?? (field === "body" ? caretStart(target) : String(target[field] ?? "").length));
+    enterDoc(id, field, at ?? String(target[field] ?? "").length);
   };
 
   const openHex = (number) => {
@@ -324,7 +325,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const leaveDoc = () => {
-    if (hasText(file)) {
+    if (file.body.trim()) {
       goBack();
       return;
     }
@@ -424,7 +425,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
     if (!title) {
-      showFlash(`TYPE A ${view.kind === "log" ? "TITLE" : "NAME"} FIRST`);
+      showFlash(`${view.kind === "log" ? "TITLE" : "NAME"} REQUIRED`);
       return;
     }
 
@@ -433,7 +434,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       cycle: numberValue(entry.cycle),
       hex: numberValue(entry.hex),
     });
-    enterDoc(created.id, "body", caretStart(created));
+    enterDoc(created.id, "body", created.body.length);
   };
 
   const advancePrompt = () => {
@@ -472,7 +473,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const askFileName = () => {
     const name = nameFrom(picked);
     if (!name) {
-      showFlash(picked.trim().length < FILED_NAME_MIN_LENGTH ? "TOO SHORT TO FILE AS A NAME" : "TOO MUCH SELECTED TO FILE AS A NAME");
+      showFlash(picked.trim().length < FILED_NAME_MIN_LENGTH ? "SELECTION TOO SHORT" : "SELECTION TOO LONG");
       return;
     }
     if (linker(name).some(({ from, to }) => from === 0 && to === name.length)) {
@@ -488,7 +489,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const fileName = (name, kind) => {
-    navcom.createFile(kind, { title: name, hex: file?.hex ?? "" });
+    navcom.createFile(kind, { title: name });
     select(caretAt(selection.end));
     showFlash(`FILED UNDER ${KINDS[kind].folder}`);
   };
@@ -626,7 +627,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const submitSetting = ({ field, value }) => {
     if (field === "name" && !value.trim()) {
-      showFlash("NAME CANNOT BE BLANK");
+      showFlash("NAME REQUIRED");
       return;
     }
     navcom.updateOperator({ [field]: value.trim() });
@@ -646,11 +647,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const nextField = (step, quiet = false) => {
     const order = [...KINDS[file.kind].fields, "body"];
-    const next = order[order.indexOf(view.field) + step];
-    if (!next) return;
+    const next = order[(order.indexOf(view.field) + step + order.length) % order.length];
 
     if (!quiet) playKey("key");
-    focusField(next, step > 0 && next === "body" ? caretStart(file) : String(file[next] ?? "").length);
+    focusField(next, String(file[next] ?? "").length);
   };
 
   const writeField = (raw, range, key) => {
@@ -662,7 +662,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     if (value !== fieldText) {
       playKey(soundFor(key));
       navcom.updateFile(file.id, { [view.field]: value });
-    }
+    } else playKey("key");
     goalColumnRef.current = null;
     select({ ...range, start: Math.min(range.start, value.length), end: Math.min(range.end, value.length) });
     if (isNumber && validNumber(view.field, value) && fieldText.length < NUMBER_LENGTH) nextField(1, true);
@@ -791,6 +791,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     const target = line + (event.key === "ArrowDown" ? 1 : -1);
     const goal = goalColumnRef.current ?? col;
 
+    playKey("key");
     if (!event.shiftKey && target < 0 && view.field === "body") {
       focusField("title", file.title.length);
       return;
@@ -959,6 +960,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const handleKeyDown = (event) => {
     const { key } = event;
+    const arrow = !inputTarget && dialog?.type !== "choose" && isPrintable(event) && WASD[key.toLowerCase()];
+
+    if (arrow) return handleKeyDown({ key: arrow, preventDefault: () => event.preventDefault() });
 
     if (key === "Tab") event.preventDefault();
     if (view.name === "off") return;

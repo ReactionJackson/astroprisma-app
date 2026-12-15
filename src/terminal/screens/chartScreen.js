@@ -105,7 +105,7 @@ const legendRows = ({ operator, current, visited, places, cursor, width }) => {
       spans: [{ from: 0, to: width, tone: hex === cursor ? "inverse" : undefined, action: { type: "open", id: file.id } }],
     }),
   );
-  if (!places.length) rows.push({ text: fit("FILE A PLACE WITH A HEX", width), tone: "dim" });
+  if (!places.length) rows.push({ text: fit("NONE RECORDED.", width), tone: "dim" });
   return [...rows, { text: "" }, ...keyRows(narrow)];
 };
 

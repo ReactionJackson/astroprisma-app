@@ -1,5 +1,9 @@
 const VOLUME = 0.7;
-const NOISE_SECONDS = 2;
+const NOISE_SECONDS = 8;
+const DRONE_LEVEL = 0.7;
+const DRONE_FADE_SECONDS = 8;
+const DRONE_NOTE = 41.2;
+const DRONE_BEAT = 0.3;
 const STEP_LEVELS = 8;
 const STEP_CURVE = Float32Array.from({ length: 512 }, (_, index) => Math.round(((index / 511) * 2 - 1) * STEP_LEVELS) / STEP_LEVELS);
 const JINGLE = [
@@ -21,7 +25,7 @@ const KEYS = {
 
 const vary = (value, amount = 0.15) => value * (1 - amount + Math.random() * amount * 2);
 
-const createSounds = () => {
+const createSounds = (muted) => {
   const context = new AudioContext();
   const master = context.createGain();
   const noise = context.createBuffer(1, context.sampleRate * NOISE_SECONDS, context.sampleRate);
@@ -30,7 +34,7 @@ const createSounds = () => {
   for (let index = 0; index < samples.length; index += 1) {
     samples[index] = Math.random() * 2 - 1;
   }
-  master.gain.value = VOLUME;
+  master.gain.value = muted ? 0 : VOLUME;
   master.connect(context.destination);
 
   const envelope = (start, peak, attack, decay) => {
@@ -104,6 +108,71 @@ const createSounds = () => {
     hiss.start(start);
   };
 
+  const drift = (param, rate, depth) => {
+    const lfo = context.createOscillator();
+    const amount = context.createGain();
+    lfo.frequency.value = rate;
+    amount.gain.value = depth;
+    lfo.connect(amount).connect(param);
+    lfo.start();
+  };
+
+  const filtered = (input, type, frequency, q) => {
+    const filter = context.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    input.connect(filter);
+    return filter;
+  };
+
+  const layer = (input, level, output) => {
+    const gain = context.createGain();
+    gain.gain.value = level;
+    input.connect(gain).connect(output);
+    return gain;
+  };
+
+  const startDrone = () => {
+    const start = context.currentTime;
+    const drone = context.createGain();
+    const sub = context.createOscillator();
+    const engine = context.createGain();
+    const rumble = context.createBufferSource();
+    const air = context.createBufferSource();
+
+    drone.gain.setValueAtTime(0, start);
+    drone.gain.linearRampToValueAtTime(DRONE_LEVEL, start + DRONE_FADE_SECONDS);
+    drone.connect(master);
+
+    sub.frequency.value = DRONE_NOTE;
+    layer(sub, 0.05, drone);
+    sub.start(start);
+
+    [DRONE_NOTE, DRONE_NOTE + DRONE_BEAT].forEach((frequency) => {
+      const oscillator = context.createOscillator();
+      oscillator.type = "sawtooth";
+      oscillator.frequency.value = frequency;
+      oscillator.connect(engine);
+      oscillator.start(start);
+    });
+    const engineFilter = filtered(engine, "lowpass", 170, 0.9);
+    layer(engineFilter, 0.035, drone);
+    drift(engineFilter.frequency, 0.045, 50);
+
+    rumble.buffer = noise;
+    rumble.loop = true;
+    const rumbleFilter = filtered(rumble, "lowpass", 120, 0.5);
+    drift(layer(filtered(rumbleFilter, "lowpass", 120, 0.5), 0.5, drone).gain, 0.07, 0.15);
+    drift(rumbleFilter.frequency, 0.05, 40);
+    rumble.start(start);
+
+    air.buffer = noise;
+    air.loop = true;
+    drift(layer(filtered(air, "bandpass", 400, 0.5), 0.06, drone).gain, 0.029, 0.025);
+    air.start(start, NOISE_SECONDS / 2);
+  };
+
   const key = (kind) => {
     const { click, thock, weight, length } = KEYS[kind];
     burst({ frequency: vary(click), peak: vary(weight, 0.2), decay: vary(length) });
@@ -144,9 +213,12 @@ const createSounds = () => {
     tone({ from: 55, to: 70, peak: 0.1, decay: 0.9, type: "sawtooth", attack: 0.15, delay: 0.12 });
     tone({ from: 9000, to: 13000, peak: 0.008, decay: 0.5, delay: 0.2 });
     startHum();
+    startDrone();
   };
 
-  return { key, print, chirp, jingle, clack, powerOn };
+  const setMuted = (next) => master.gain.setTargetAtTime(next ? 0 : VOLUME, context.currentTime, 0.05);
+
+  return { key, print, chirp, jingle, clack, powerOn, setMuted };
 };
 
 export default createSounds;

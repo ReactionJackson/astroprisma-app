@@ -55,8 +55,7 @@ const findScreen = ({ grid, files, draft, selected }) => {
       inverted: first + offset === selected,
     });
   });
-  if (!query) body.push({ text: fit("SEARCHES EVERY ENTRY AND FILE ON THIS VOLUME.", cols), tone: "dim" });
-  else if (!results.length) body.push({ text: "NO MATCHES.", tone: "dim" });
+  if (query && !results.length) body.push({ text: "NO MATCHES.", tone: "dim" });
 
   return {
     ...frame({

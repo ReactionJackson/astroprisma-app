@@ -1,6 +1,5 @@
 import ARCHIVE from "../archive";
 import { formatDate, formatTime } from "../calendar";
-import HEXES, { RING_NAMES, placesAt } from "../hexes";
 import KINDS, { countLabel, numberLabel } from "../kinds";
 import { fit, frame, pad, rule } from "../layout";
 import { inFlight, waiting } from "../shop";
@@ -26,7 +25,6 @@ const MENU = [
   { digit: "9", label: "ASTRO-MART", shop: true },
   { digit: "0", label: "SYSTEM", action: { type: "go", view: { name: "system" } } },
 ];
-const SHOP_DIGIT = MENU.find(({ shop }) => shop).digit;
 const PREVIEW_LINES = 2;
 const MORE = " [...]";
 
@@ -34,7 +32,7 @@ const shopItem = (item, orders, now) => {
   const arrived = waiting(orders, now).length;
   const flying = inFlight(orders, now).length;
   const count = arrived ? `${arrived} IN AIRLOCK` : flying ? `${flying} EN ROUTE` : undefined;
-  return { ...item, count, total: count && (arrived || flying), action: { type: "shop", tab: arrived ? "orders" : "stock" } };
+  return { ...item, count, total: count && (arrived || flying), action: { type: "shop", tab: arrived ? "orders" : "items" } };
 };
 
 const menuItems = (files, orders, now) =>
@@ -54,7 +52,7 @@ const menuItems = (files, orders, now) =>
 const itemText = ({ digit, label, count: full, total }, width) => {
   const count = width < 30 && total !== undefined ? String(total) : full;
   const left = `${digit}  ${label} `;
-  if (!count) return pad(left.trimEnd(), width);
+  if (!count) return left.length < width ? left.padEnd(width, ".") : pad(left.trimEnd(), width);
   const dots = width - left.length - count.length - 1;
   return dots < 2 ? pad(`${left}${count}`, width) : `${left}${".".repeat(dots)} ${count}`;
 };
@@ -97,7 +95,7 @@ const lastEntryLines = (files, cols, room) => {
   const lines = [{ text: rule(cols, "LAST ENTRY"), tone: "dim" }];
 
   if (!last) {
-    return [...lines, { text: "NO ENTRIES YET.", tone: "dim" }, { text: fit("OPEN THE SHIP'S LOG TO BEGIN.", cols), tone: "dim" }];
+    return [...lines, { text: "NONE.", tone: "dim" }];
   }
 
   const action = { type: "open", id: last.id };
@@ -112,24 +110,15 @@ const lastEntryLines = (files, cols, room) => {
   ];
 };
 
-const homeScreen = ({ grid, operator, files, orders, lastLog, selected, date, now }) => {
+const homeScreen = ({ grid, operator, files, orders, selected, date, now }) => {
   const { cols, rows } = grid;
   const items = menuItems(files, orders, now);
   const arrived = waiting(orders, now).length;
   const layout = menuLayout(items.length, cols);
-  const hex = lastLog?.hex;
-  const [place] = placesAt(files, hex);
-  const where = place?.title ?? RING_NAMES[HEXES[Number(hex)]?.ring] ?? "";
-  const position = [
-    `CYC ${numberLabel(lastLog?.cycle)}`,
-    hex ? `HEX ${numberLabel(hex)}${where ? ` · ${where}` : ""}` : "POSITION UNKNOWN",
-    operator.system || "UNNAMED SYSTEM",
-  ].join(" · ");
   const body = [
-    { text: fit(` ${operator.name}${operator.vessel ? ` · ${operator.vessel}` : ""}`, cols), tone: "bright" },
-    { text: fit(` ${position}`, cols), tone: "dim" },
+    { text: fit(` ${[operator.name, operator.vessel, operator.system].filter(Boolean).join(" · ")}`, cols), tone: "bright" },
     arrived
-      ? { text: fit(` ${Math.floor(now / 1000) % 2 ? " " : "▲"} ${arrived > 1 ? `${arrived} PARCELS` : "PARCEL"} IN AIRLOCK · PRESS ${SHOP_DIGIT}`, cols), tone: "bright", action: { type: "shop", tab: "orders" } }
+      ? { text: fit(` ${Math.floor(now / 1000) % 2 ? " " : "▲"} ${arrived > 1 ? `${arrived} PARCELS` : "PARCEL"} IN AIRLOCK`, cols), tone: "bright", action: { type: "shop", tab: "orders" } }
       : { text: "" },
     ...menuLines(items, selected, cols),
   ];

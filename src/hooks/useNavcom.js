@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { nextDate, randomEpoch } from "../terminal/calendar";
-import KINDS from "../terminal/kinds";
 import { createOrder } from "../terminal/shop";
 import createId from "../utils/createId";
 import usePersistentState from "./usePersistentState";
@@ -17,7 +16,6 @@ const newOperator = ({ name, vessel = "", system = "" }) => ({
   name,
   vessel,
   system,
-  cycles: 0,
   epoch: randomEpoch(),
   createdAt: Date.now(),
 });
@@ -42,7 +40,7 @@ const migrateLegacy = () => {
   });
 
   localStorage.setItem(filesKey(operator.id), JSON.stringify(files));
-  return [{ ...operator, cycles: files.length }];
+  return [operator];
 };
 
 const useNavcom = () => {
@@ -71,12 +69,11 @@ const useNavcom = () => {
   };
 
   const createFile = (kind, { title, hex = "", cycle, body }) => {
-    const file = { id: createId(), kind, title, hex, body: body ?? KINDS[kind].template ?? "", date, createdAt: Date.now() };
+    const file = { id: createId(), kind, title, hex, body: body ?? "", date, createdAt: Date.now() };
 
     if (kind === "log") {
       file.cycle = cycle;
       if (lastLog) file.date = nextDate(lastLog.date, !cycle || Number(cycle) === Number(lastLog.cycle));
-      if (cycle) updateOperator({ cycles: Number(cycle) });
     }
     setFiles((previous) => [...previous, file]);
     return file;

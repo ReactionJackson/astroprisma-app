@@ -7,9 +7,11 @@ import KEYS from "./keys";
 
 // Constants:
 const TABS = [
-  { id: "stock", label: "IN STOCK" },
+  { id: "items", label: "ITEMS" },
+  { id: "trinkets", label: "TRINKETS" },
   { id: "orders", label: "ORDERS" },
 ];
+const ITEM_PAGE = 47;
 const DETAIL_ROWS = 3;
 const RECEIPT_WIDTH = 44;
 const BARS = ["█", "▌", "▐", "│", "║", "█", "▌"];
@@ -72,16 +74,16 @@ const trinketStatus = (id, orders, now) => {
   return parcelState(order, now) === "arrived" ? "IN AIRLOCK" : "EN ROUTE";
 };
 
-const stockFor = (orders, now) =>
-  dailyStock(now).map((item) => {
+const stockFor = (tab, orders, now) =>
+  dailyStock(now)[tab].map((item) => {
     const status = trinketStatus(item.id, orders, now);
-    const trinket = isTrinket(item.id);
+    const trinket = tab === "trinkets";
     return {
       text: (width) => leader(item.name, status ?? `${item.price} ◆`, width),
       tone: status ? "dim" : undefined,
       action: { type: "buy", id: item.id },
       remark: { text: item.pitch, mood: trinket ? "wink" : "happy" },
-      detail: trinket ? `CABIN TRINKET. ${item.effect}` : item.effect,
+      detail: trinket ? "A LOVELY DECORATION!" : `SEE P.${ITEM_PAGE} FOR INSTRUCTIONS!`,
     };
   });
 
@@ -90,7 +92,7 @@ const orderRows = (orders, now) =>
     const state = parcelState(order, now);
     const delivery = deliveryById(order.delivery);
     const notes = {
-      arrived: "IN YOUR AIRLOCK. PRESS ↵ TO COLLECT.",
+      arrived: "IN YOUR AIRLOCK.",
       flight: `ETA ${formatTime(order.promisedAt)}.`,
       delayed: "RUNNING LATE. NOBODY KNOWS WHY. (IT'S A COMET.)",
     };
@@ -107,8 +109,8 @@ const shopScreen = ({ grid, view, selected, orders, now, remark }) => {
   const { cols, rows } = grid;
   const width = sideWidth(cols);
   const strip = width < cols ? [] : martyStrip({ cols, remark, now });
-  const tab = view.tab ?? "stock";
-  const stock = tab === "orders" ? orderRows(orders, now) : stockFor(orders, now);
+  const tab = view.tab ?? "items";
+  const stock = tab === "orders" ? orderRows(orders, now) : stockFor(tab, orders, now);
   const height = rows - 3 - strip.length;
   const space = Math.max(1, height - DETAIL_ROWS);
   const first = firstVisible(selected, stock.length, space);
@@ -124,7 +126,7 @@ const shopScreen = ({ grid, view, selected, orders, now, remark }) => {
   const turn = (step) => ({ type: "shopTab", tab: TABS[(index + step + TABS.length) % TABS.length].id });
 
   if (!stock.length) list.push({ text: "NOTHING ON ORDER.", tone: "dim" });
-  if (tab === "stock" && list.length + 2 <= space) list.push({ text: "" }, { text: `FRESH STOCK IN ${countdown(restockAt(now) - now)}`, tone: "dim" });
+  if (tab !== "orders" && list.length + 2 <= space) list.push({ text: "" }, { text: `FRESH STOCK IN ${countdown(restockAt(now) - now)}`, tone: "dim" });
   while (list.length < space) list.push({ text: "" });
   const column = [...list, { text: rule(width), tone: "dim" }, ...detail.map(({ text }) => ({ text, tone: "dim" }))];
 

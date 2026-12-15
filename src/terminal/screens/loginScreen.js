@@ -14,9 +14,9 @@ const LOGO_WIDTH = 25;
 const BRAND = "P R I S M A - T E C H   S Y S T E M S";
 const SHORT_BRAND = "PRISMA-TECH SYSTEMS";
 const FORM = [
-  { label: "NAME", hint: "THE NAME YOU ANSWER TO OUT HERE." },
-  { label: "VESSEL", hint: "WHAT YOU CALL YOUR SHIP. RETURN TO SKIP." },
-  { label: "SYSTEM", hint: "THE STAR SYSTEM YOU ARE CHARTING. RETURN TO SKIP." },
+  { label: "NAME", hint: "REQUIRED." },
+  { label: "VESSEL", hint: "OPTIONAL." },
+  { label: "SYSTEM", hint: "OPTIONAL." },
 ];
 export const WELCOME_MS = { created: 3200, returning: 1700 };
 
@@ -38,8 +38,7 @@ const selectBody = ({ grid, operators, selected }) => {
   const inner = width - 4;
   const rows = [
     ...operators.map((operator, index) => {
-      const cycle = operator.cycles;
-      const right = `${operator.vessel || "NO VESSEL"}${cycle ? `  C.${numberLabel(cycle)}` : ""}`;
+      const right = operator.vessel || "NO VESSEL";
       return {
         text: inner < 30 ? operator.name : spread(operator.name, right, inner),
         action: { type: "login", id: operator.id },

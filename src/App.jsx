@@ -4,8 +4,10 @@ import createSounds from "./audio/createSounds";
 import Cabin from "./components/Cabin";
 import FullscreenButton from "./components/FullscreenButton";
 import Monitor from "./components/Monitor";
+import SoundButton from "./components/SoundButton";
 import Terminal from "./components/Terminal";
 import useNavcom from "./hooks/useNavcom";
+import usePersistentState from "./hooks/usePersistentState";
 import useViewportHeight from "./hooks/useViewportHeight";
 import { installedTrinkets } from "./terminal/shop";
 
@@ -32,10 +34,20 @@ const Room = styled.main`
   }
 `;
 
+const Corner = styled.div`
+  position: fixed;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+`;
+
 // Main Component:
 const App = () => {
   // State and Constants:
   const [powered, setPowered] = useState(false);
+  const [muted, setMuted] = usePersistentState("navcom:muted", false);
   const soundsRef = useRef(null);
   const monitorRef = useRef(null);
   const navcom = useNavcom();
@@ -47,7 +59,7 @@ const App = () => {
     if (powered) return;
 
     const powerOn = () => {
-      soundsRef.current ??= createSounds();
+      soundsRef.current ??= createSounds(muted);
       soundsRef.current.powerOn();
       setPowered(true);
     };
@@ -57,7 +69,14 @@ const App = () => {
       window.removeEventListener("pointerdown", powerOn);
       window.removeEventListener("keydown", powerOn);
     };
-  }, [powered]);
+  }, [powered, muted]);
+
+  useEffect(() => {
+    soundsRef.current?.setMuted(muted);
+  }, [muted]);
+
+  // Handlers:
+  const handleToggleSound = () => setMuted((previous) => !previous);
 
   // Render:
   return (
@@ -66,7 +85,10 @@ const App = () => {
       <Monitor ref={monitorRef} powered={powered}>
         <Terminal powered={powered} sounds={soundsRef} navcom={navcom} />
       </Monitor>
-      <FullscreenButton />
+      <Corner>
+        <SoundButton muted={muted} onToggle={handleToggleSound} />
+        <FullscreenButton />
+      </Corner>
     </Room>
   );
 };

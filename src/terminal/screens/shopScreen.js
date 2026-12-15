@@ -1,14 +1,13 @@
 import { formatDate, formatTime } from "../calendar";
-import { boxed, firstVisible, fit, frame, rule } from "../layout";
+import { boxed, contentRows, firstVisible, fit, frame, rule, tabRow } from "../layout";
 import { martyStrip, sideWidth, withMarty } from "../marty";
-import { countdown, dailyStock, deliveryById, installedTrinkets, isTrinket, itemById, parcelState, restockAt } from "../shop";
+import { countdown, deliveryById, hourlyStock, itemById, parcelState, restockAt } from "../shop";
 import wrapText from "../wrapText";
 import KEYS from "./keys";
 
 // Constants:
 const TABS = [
   { id: "items", label: "ITEMS" },
-  { id: "trinkets", label: "TRINKETS" },
   { id: "orders", label: "ORDERS" },
 ];
 const ITEM_PAGE = 47;
@@ -51,41 +50,23 @@ const barcode = (order, width) => {
   return Array.from({ length: width }, (_, index) => BARS[(seed * (index + 3) + index * index) % BARS.length]).join("");
 };
 
-const tabRow = (tab, orders, now, cols) => {
+const shopTabs = (tab, orders, now, cols) => {
   const active = orders.filter((order) => isActive(parcelState(order, now))).length;
-  const spans = [];
-  let text = "";
-
-  TABS.forEach(({ id, label }) => {
-    const piece = ` ${id === "orders" && active ? `${label} ${active}` : label} `;
-    const from = text.length + 1;
-    text += `─${piece}`;
-    spans.push({ from, to: from + piece.length, tone: id === tab ? "inverse" : "normal", action: { type: "shopTab", tab: id } });
-  });
-  text += "─".repeat(Math.max(0, cols - text.length));
-  return { text: fit(text, cols), tone: "dim", spans };
+  const tabs = TABS.map(({ id, label }) => ({
+    label: id === "orders" && active ? `${label} ${active}` : label,
+    active: id === tab,
+    action: { type: "shopTab", tab: id },
+  }));
+  return tabRow(tabs, cols);
 };
 
-const trinketStatus = (id, orders, now) => {
-  if (!isTrinket(id)) return null;
-  if (installedTrinkets(orders).includes(id)) return "INSTALLED";
-  const order = orders.find((item) => item.itemId === id && !item.collectedAt);
-  if (!order) return null;
-  return parcelState(order, now) === "arrived" ? "IN AIRLOCK" : "EN ROUTE";
-};
-
-const stockFor = (tab, orders, now) =>
-  dailyStock(now)[tab].map((item) => {
-    const status = trinketStatus(item.id, orders, now);
-    const trinket = tab === "trinkets";
-    return {
-      text: (width) => leader(item.name, status ?? `${item.price} ◆`, width),
-      tone: status ? "dim" : undefined,
-      action: { type: "buy", id: item.id },
-      remark: { text: item.pitch, mood: trinket ? "wink" : "happy" },
-      detail: trinket ? "A LOVELY DECORATION!" : `SEE P.${ITEM_PAGE} FOR INSTRUCTIONS!`,
-    };
-  });
+const stockRows = (now) =>
+  hourlyStock(now).map((item) => ({
+    text: (width) => leader(item.name, `${item.price} ◆`, width),
+    action: { type: "buy", id: item.id },
+    remark: { text: item.pitch, mood: "happy" },
+    detail: `SEE P.${ITEM_PAGE} FOR INSTRUCTIONS!`,
+  }));
 
 const orderRows = (orders, now) =>
   sortOrders(orders, now).map((order) => {
@@ -106,12 +87,12 @@ const orderRows = (orders, now) =>
   });
 
 const shopScreen = ({ grid, view, selected, orders, now, remark }) => {
-  const { cols, rows } = grid;
+  const { cols } = grid;
   const width = sideWidth(cols);
   const strip = width < cols ? [] : martyStrip({ cols, remark, now });
   const tab = view.tab ?? "items";
-  const stock = tab === "orders" ? orderRows(orders, now) : stockFor(tab, orders, now);
-  const height = rows - 3 - strip.length;
+  const stock = tab === "orders" ? orderRows(orders, now) : stockRows(now);
+  const height = contentRows(grid, false) - 1 - strip.length;
   const space = Math.max(1, height - DETAIL_ROWS);
   const first = firstVisible(selected, stock.length, space);
   const current = stock[selected];
@@ -133,9 +114,10 @@ const shopScreen = ({ grid, view, selected, orders, now, remark }) => {
   return {
     ...frame({
       grid,
+      gap: false,
       title: "ASTRO-MART",
-      info: `◆ SERUM · ${formatTime(now)}`,
-      body: [...strip, tabRow(tab, orders, now, cols), ...(width < cols ? withMarty({ lines: column, cols, rows: height, remark, now }) : column)],
+      info: "◆ SERUM",
+      body: width < cols ? withMarty({ lines: [shopTabs(tab, orders, now, width), ...column], cols, rows: height + 1, remark, now }) : [...strip, shopTabs(tab, orders, now, cols), ...column],
       keys: [VIEW_KEY, KEYS.select, { key: "↵", label: tab === "orders" ? "OPEN" : "BUY", action: { type: "enter" } }, KEYS.back],
     }),
     items: stock.map(({ action }) => action),
@@ -187,24 +169,25 @@ const fitRows = (rows, room) => {
 };
 
 export const orderScreen = ({ grid, view, orders, now, remark }) => {
-  const { cols, rows } = grid;
+  const { cols } = grid;
   const order = orders.find(({ id }) => id === view.id);
-  if (!order) return { ...frame({ grid, title: "ASTRO-MART", body: [], keys: [KEYS.back] }), items: [] };
+  if (!order) return { ...frame({ grid, title: "ASTRO-MART", body: [], keys: [KEYS.back], gap: false }), items: [] };
 
   const arrived = parcelState(order, now) === "arrived";
   const side = sideWidth(cols) < cols;
   const width = side ? sideWidth(cols) : Math.min(cols, RECEIPT_WIDTH);
   const strip = side ? [] : martyStrip({ cols, remark, now });
-  const room = rows - 4 - strip.length;
+  const room = contentRows(grid, false) - 2 - strip.length;
   const content = order.collectedAt ? noteRows(order, width - 4) : receiptRows(order, now, width - 4);
   const box = boxed({ title: order.collectedAt ? "DELIVERY NOTE" : "RECEIPT", rows: fitRows(content, room), width, cols: side ? width : cols });
 
   return {
     ...frame({
       grid,
+      gap: false,
       title: order.collectedAt ? "ASTRO-MART ▸ DELIVERY NOTE" : "ASTRO-MART ▸ RECEIPT",
       info: order.number,
-      body: side ? withMarty({ lines: box, cols, rows: rows - 2, remark, now }) : [...strip, ...box],
+      body: side ? withMarty({ lines: box, cols, rows: contentRows(grid, false), remark, now }) : [...strip, ...box],
       keys: [{ key: "↵", label: arrived ? "COLLECT" : "DONE", action: { type: "enter" } }, KEYS.back],
     }),
     items: [arrived ? { type: "collect", id: order.id } : { type: "back" }],

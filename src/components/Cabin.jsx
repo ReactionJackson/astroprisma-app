@@ -12,7 +12,7 @@ const Canvas = styled.canvas`
 `;
 
 // Main Component:
-const Cabin = ({ powered, monitorRef, sounds, trinkets }) => {
+const Cabin = ({ powered, monitorRef, sounds, decor }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const cabinRef = useRef(null);
@@ -57,8 +57,8 @@ const Cabin = ({ powered, monitorRef, sounds, trinkets }) => {
   }, [powered]);
 
   useEffect(() => {
-    cabinRef.current?.setTrinkets(trinkets);
-  }, [trinkets]);
+    cabinRef.current?.setDecor(decor);
+  }, [decor]);
 
   // Render:
   return <Canvas ref={canvasRef} />;

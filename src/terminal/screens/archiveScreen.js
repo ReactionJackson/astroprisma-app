@@ -1,5 +1,5 @@
 import ARCHIVE from "../archive";
-import { fit, frame, pad } from "../layout";
+import { contentRows, fit, frame, pad } from "../layout";
 import wrapText from "../wrapText";
 import KEYS from "./keys";
 
@@ -37,7 +37,7 @@ const archiveScreen = ({ grid, view, selected }) => {
 
   const file = ARCHIVE[view.index];
   const lines = archiveLines(file, grid.cols);
-  const space = grid.rows - 2;
+  const space = contentRows(grid);
   const first = Math.max(0, Math.min(selected, lines.length - space));
   const end = Math.min(lines.length, first + space);
 

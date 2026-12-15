@@ -2,26 +2,24 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { lineColumn, spanAt } from "../crt/drawText";
 import { formatTime } from "../terminal/calendar";
+import { nextDecor } from "../terminal/decor";
 import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange } from "../terminal/editText";
-import KINDS, { FILING_KINDS, NUMBERS, NUMBER_FIELDS, NUMBER_LENGTH, capNumber, validNumber } from "../terminal/kinds";
-import { fit } from "../terminal/layout";
+import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, NUMBER_LENGTH, capNumber, validNumber } from "../terminal/kinds";
+import { editAt, editsOf, fit } from "../terminal/layout";
 import { placesAt } from "../terminal/hexes";
 import { createLinker } from "../terminal/links";
 import { collectLine, greeting, martyLine, purchaseLine } from "../terminal/marty";
+import { canScan, scanFact, scanMissing } from "../terminal/scan";
 import buildScreen, { BOOT_MS, WELCOME_MS } from "../terminal/screens/buildScreen";
 import {
   DELIVERIES,
   MAX_IN_FLIGHT,
   deliveryById,
-  deliveryCost,
   feeLabel,
   inFlight,
-  installedTrinkets,
-  isTrinket,
   itemById,
   openParcel,
   parcelState,
-  pendingTrinkets,
   waitLabel,
 } from "../terminal/shop";
 import wrapText, { locateCaret } from "../terminal/wrapText";
@@ -39,6 +37,7 @@ const DELIVERY_POPUP_WIDTH = 40;
 const SHOP_VIEWS = ["shop", "order"];
 const FLASH_MS = 2600;
 const TITLE_MAX_LENGTH = 80;
+const DOC_NEIGHBOURS = { title: { down: "body" }, body: { up: "title" } };
 const NAME_MAX_LENGTH = 32;
 const DIALOG_MAX_LENGTH = 40;
 const FILED_NAME_MIN_LENGTH = 3;
@@ -281,8 +280,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const openFile = (id, { field = "body", at } = {}) => {
     const target = files.find((item) => item.id === id);
     if (!target) return;
+    const missing = scanMissing(target);
 
     playKey("enter");
+    if (Object.keys(missing).length) navcom.updateFile(id, missing);
     enterDoc(id, field, at ?? String(target[field] ?? "").length);
   };
 
@@ -517,15 +518,27 @@ const Terminal = ({ powered, sounds, navcom }) => {
     else say(states.some((state) => state === "flight" || state === "delayed") ? "ordersFlight" : "ordersEmpty");
   };
 
+  const switchDatabase = (kind) => {
+    if (kind === view.kind) return;
+    playKey("key");
+    setView((current) => ({ ...current, kind }));
+    setSelected(0);
+    setEntry(BLANK_ENTRY);
+  };
+
+  const rescan = () => {
+    if (!canScan(file.kind, view.field)) return;
+    const value = scanFact(file, view.field);
+
+    playKey("enter");
+    navcom.updateFile(file.id, { [view.field]: value });
+    select(caretAt(value.length));
+  };
+
   const askDelivery = (id) => {
     const item = itemById(id);
     const at = Date.now();
 
-    if (isTrinket(id) && [...installedTrinkets(orders), ...pendingTrinkets(orders)].includes(id)) {
-      playKey("key");
-      say("owned");
-      return;
-    }
     if (inFlight(orders, at).length >= MAX_IN_FLIGHT) {
       playKey("key");
       showFlash(`${MAX_IN_FLIGHT} PARCELS ALREADY IN FLIGHT`);
@@ -541,7 +554,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       confirm: "ORDER",
       options: DELIVERIES.map((delivery) => ({
         label: `${delivery.label.padEnd(9)}${waitLabel(delivery.wait).padEnd(7)}ETA ${formatTime(at + delivery.wait)}`,
-        detail: feeLabel(deliveryCost(item, delivery) - item.price),
+        detail: feeLabel(delivery.fee),
         value: delivery.id,
       })),
       choice: 1,
@@ -558,7 +571,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     playKey("enter");
     if (view.name === "order") setView({ ...next, startedAt: Date.now() });
     else enter(next);
-    say(collectLine(order, result, isTrinket(order.itemId)));
+    say(collectLine(order, result));
   };
 
   const collect = (id) => {
@@ -646,7 +659,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const nextField = (step, quiet = false) => {
-    const order = [...KINDS[file.kind].fields, "body"];
+    const order = [...(screen.order ?? KINDS[file.kind].fields), "body"];
     const next = order[(order.indexOf(view.field) + step + order.length) % order.length];
 
     if (!quiet) playKey("key");
@@ -655,7 +668,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const writeField = (raw, range, key) => {
     let value = isBody ? raw : raw.replace(/\n/g, " ");
-    if (view.field === "title") value = value.toUpperCase().slice(0, TITLE_MAX_LENGTH);
+    if (!isBody && !isNumber) value = value.toUpperCase().slice(0, TITLE_MAX_LENGTH);
     if (isNumber) value = capNumber(view.field, value.replace(/\D/g, "").slice(0, NUMBER_LENGTH));
     if (value === fieldText && key.length === 1) return;
 
@@ -731,6 +744,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return enterShop(action.tab);
       case "shopTab":
         return switchTab(action.tab);
+      case "databaseTab":
+        return switchDatabase(action.kind);
+      case "rescan":
+        return rescan();
       case "buy":
         return askDelivery(action.id);
       case "order":
@@ -742,6 +759,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return enter({ name: "archive", index: action.index });
       case "ask":
         return askSetting(action.field);
+      case "decor":
+        playKey("key");
+        return navcom.updateOperator({ [action.slot]: nextDecor(operator, action.slot) });
       case "eraseOperator":
         return askOperatorErase(operator);
       case "field":
@@ -786,23 +806,25 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const moveLine = (event) => {
     const anchor = selection.backward ? selection.end : selection.start;
-    const lines = wrapText(fieldText, grid.cols);
-    const { line, col } = locateCaret(lines, caret);
+    const { width, indent } = screen.wraps?.[view.field] ?? { width: grid.cols, indent: 0 };
+    const lines = wrapText(`${" ".repeat(indent)}${fieldText}`, width);
+    const { line, col } = locateCaret(lines, caret + indent);
     const target = line + (event.key === "ArrowDown" ? 1 : -1);
     const goal = goalColumnRef.current ?? col;
+    const { up, down } = (screen.neighbours ?? DOC_NEIGHBOURS)[view.field] ?? {};
 
     playKey("key");
-    if (!event.shiftKey && target < 0 && view.field === "body") {
-      focusField("title", file.title.length);
+    if (!event.shiftKey && target < 0 && up) {
+      focusField(up, String(file[up] ?? "").length);
       return;
     }
-    if (!event.shiftKey && target >= lines.length && view.field === "title") {
-      focusField("body", 0);
+    if (!event.shiftKey && target >= lines.length && down) {
+      focusField(down, 0);
       return;
     }
 
     let position = target < 0 ? 0 : fieldText.length;
-    if (lines[target]) position = lines[target].start + Math.min(goal, lines[target].text.length);
+    if (lines[target]) position = Math.max(0, lines[target].start + Math.min(goal, lines[target].text.length) - indent);
     goalColumnRef.current = goal;
     select(event.shiftKey ? rangeBetween(anchor, position) : caretAt(position));
   };
@@ -857,10 +879,14 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const handlePromptKey = (event) => {
     const { key } = event;
     const back = key === "ArrowLeft" || (key === "Tab" && event.shiftKey) || (key === "Backspace" && !inputText);
+    const blank = promptFields.every((field) => !entry[field]);
 
     if (key === "Escape") {
       event.preventDefault();
       goBack();
+    } else if (blank && (key === "ArrowLeft" || key === "ArrowRight") && screen.shortcuts?.[key]) {
+      event.preventDefault();
+      run(screen.shortcuts[key]);
     } else if (key === "ArrowUp") {
       moveSelection(event, -1);
     } else if (back) {
@@ -889,8 +915,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
       setSelected(screen.moves[key]);
     } else if (key === "ArrowDown" || key === "ArrowUp") {
       moveSelection(event, key === "ArrowDown" ? 1 : -1);
-    } else if ((key === "ArrowRight" || key === "ArrowLeft") && screen.columnStep) {
-      moveSelection(event, key === "ArrowRight" ? screen.columnStep : -screen.columnStep);
+    } else if ((key === "ArrowRight" || key === "ArrowLeft") && screen.across) {
+      const step = screen.across[selected] - selected;
+      if ((key === "ArrowRight") === step > 0) moveSelection(event, step);
+      else event.preventDefault();
     } else if (key === "Enter") {
       event.preventDefault();
       pressEnter();
@@ -926,7 +954,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     } else if (key === "Enter" && !isBody) {
       event.preventDefault();
       nextField(1);
-    } else if ((key === "ArrowUp" || key === "ArrowDown") && !isNumber) {
+    } else if ((key === "ArrowUp" || key === "ArrowDown") && (!isNumber || screen.neighbours)) {
       event.preventDefault();
       moveLine(event);
     } else if (key === "Backspace" && !fieldText) {
@@ -944,7 +972,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const handleScrollKey = (event) => {
-    const page = grid.rows - 3;
+    const page = grid.rows - 6;
     const steps = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, " ": page };
     const max = screen.scroll?.max ?? 0;
 
@@ -983,6 +1011,11 @@ const Terminal = ({ powered, sounds, navcom }) => {
       openFind();
       return;
     }
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "s") {
+      event.preventDefault();
+      if (file) rescan();
+      return;
+    }
     if (view.name === "login" && view.mode === "new") handleFormKey(event);
     else if (view.name === "doc") handleDocKey(event);
     else if (view.name === "archive" && view.index !== undefined) handleScrollKey(event);
@@ -1017,8 +1050,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const positionAt = ({ row, col }, field) => {
-    const edit = screen.lines[row]?.edit;
-    if (edit?.field === field) return Math.min(edit.start + Math.min(Math.max(col, 0), edit.length), fieldText.length);
+    const edit = editsOf(screen.lines[row]).find((item) => item.field === field);
+    if (edit) return Math.min(edit.start + Math.min(Math.max(col - edit.from, 0), edit.length), fieldText.length);
     if (field === "body" && row >= screen.bodyRow) return file.body.length;
     return null;
   };
@@ -1049,14 +1082,14 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
 
-    const field = line?.edit?.field ?? (point.row >= screen.bodyRow ? "body" : null);
+    const edit = editAt(line, point.cell);
+    const field = edit?.field ?? (point.row >= screen.bodyRow ? "body" : null);
     if (!field) {
       focusInput();
       return;
     }
     if (field !== view.field) {
-      const edit = line?.edit;
-      const target = edit ? Math.min(edit.start + Math.max(0, point.col), edit.start + edit.length) : file[field].length;
+      const target = edit ? edit.start + Math.min(Math.max(0, point.col - edit.from), edit.length) : String(file[field] ?? "").length;
       dragRef.current = { field, anchor: target };
       focusField(field, target);
       return;
@@ -1067,11 +1100,11 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const handleDoubleTap = (point) => {
-    const edit = screen.lines[point.row]?.edit;
+    const edit = editAt(screen.lines[point.row], point.cell);
     if (!file || dialog || !edit) return;
 
-    const text = file[edit.field];
-    const [start, end] = nameBounds(text, Math.min(edit.start + Math.max(0, point.cell), text.length));
+    const text = String(file[edit.field] ?? "");
+    const [start, end] = nameBounds(text, Math.min(edit.start + Math.max(0, point.cell - edit.from), text.length));
     if (start === end) return;
     dragRef.current = null;
     setView((current) => ({ ...current, field: edit.field }));
@@ -1134,7 +1167,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       <CrtScreen
         lines={screen.lines}
         cursor={screen.cursor}
-        revealKey={`${view.name}:${view.mode ?? ""}:${view.id ?? view.kind ?? view.index ?? ""}`}
+        revealKey={`${view.name}:${view.mode ?? ""}:${view.id ?? (DATABASE_KINDS.includes(view.kind) ? "database" : view.kind) ?? view.index ?? ""}`}
         powered={powered}
         onGridChange={setGrid}
         onTap={handleTap}

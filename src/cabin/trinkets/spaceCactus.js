@@ -66,20 +66,6 @@ const potTexture = () =>
     context.fillText("STEVE", 236, 72);
   });
 
-const signTexture = () =>
-  canvasTexture(128, 64, (context) => {
-    context.fillStyle = "#efe6cf";
-    context.fillRect(0, 0, 128, 64);
-    context.strokeStyle = "#c34a3a";
-    context.lineWidth = 4;
-    context.strokeRect(4, 4, 120, 56);
-    context.fillStyle = "#2a1d14";
-    context.font = "bold 22px 'Courier New', monospace";
-    context.textAlign = "center";
-    context.fillText("DO NOT", 64, 28);
-    context.fillText("HUG", 64, 50);
-  });
-
 const addSpines = (spines, puffs, base, { radius, height }, random) => {
   const straight = height - radius;
   for (let rib = 0; rib < RIBS; rib += 1) {
@@ -234,13 +220,9 @@ const buildSpaceCactus = () => {
   flower.add(stamens);
   flower.position.set(0, POT_HEIGHT - 0.004 + 0.0515, 0);
 
-  const stick = part(new THREE.BoxGeometry(0.0022, 0.03, 0.0008), standard(0xc9a46a, 0.8), 0.014, POT_HEIGHT + 0.006, 0.012);
-  const sign = part(new THREE.PlaneGeometry(0.016, 0.008), standard(0xffffff, 0.8, 0, { map: signTexture() }), 0.014, POT_HEIGHT + 0.017, 0.0125);
-  stick.rotation.z = -0.12;
-  sign.rotation.z = -0.12;
   wall.rotation.y = Math.PI;
 
-  group.add(saucer, pot, wall, soil, pebbles, body, spineMesh, puffMesh, flower, stick, sign);
+  group.add(saucer, pot, wall, soil, pebbles, body, spineMesh, puffMesh, flower);
   group.rotation.y = -0.35;
 
   const update = (time) => {

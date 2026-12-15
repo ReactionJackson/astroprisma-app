@@ -1,4 +1,5 @@
 export const BLANK = { text: "" };
+export const HEADER_ROWS = 3;
 
 export const fit = (text, width) =>
   text.length > width ? `${text.slice(0, Math.max(0, width - 1))}…` : text;
@@ -16,7 +17,51 @@ export const rule = (width, label = "") =>
 export const firstVisible = (index, count, size) =>
   Math.max(0, Math.min(index - Math.floor(size / 2), count - size));
 
-const titleBar = (left, right, cols) => ({ text: spread(` ${left}`, `${right} `, cols), bar: true });
+export const contentRows = (grid, gap = true) => grid.rows - HEADER_ROWS - (gap ? 2 : 1);
+
+export const menuColumns = (cols) => (cols >= 40 ? { columns: 2, width: Math.floor((cols - 4) / 2) } : { columns: 1, width: cols - 2 });
+
+export const menuText = ({ digit, label, count: full, total }, width) => {
+  const count = width < 30 && total !== undefined ? String(total) : full;
+  const left = `${digit}  ${label} `;
+  if (!count) return left.length < width ? left.padEnd(width, ".") : pad(left.trimEnd(), width);
+  const dots = width - left.length - count.length - 1;
+  return dots < 2 ? pad(`${left}${count}`, width) : `${left}${".".repeat(dots)} ${count}`;
+};
+
+export const acrossColumns = (left, total) =>
+  Array.from({ length: total }, (_, index) => (index < left ? Math.min(index + left, total - 1) : Math.min(index - left, left - 1)));
+
+export const menuRow = (cells, width, selected) => {
+  const spans = [];
+  const text = cells
+    .map((cell, column) => {
+      if (!cell) return " ".repeat(width);
+      const from = 1 + column * (width + 2);
+      spans.push({ from, to: from + width, action: cell.action, tone: cell.index === selected ? "inverse" : cell.tone });
+      return menuText(cell, width);
+    })
+    .join("  ");
+  return { text: ` ${text}`, spans };
+};
+
+export const editsOf = (line) => line?.edits ?? (line?.edit ? [{ from: 0, region: [0, Infinity], ...line.edit }] : []);
+
+export const editAt = (line, cell) => editsOf(line).find(({ region: [left, right] }) => cell >= left && cell < right);
+
+export const tabRow = (tabs, cols) => {
+  const spans = [];
+  let text = "";
+
+  tabs.forEach(({ label, active, action }) => {
+    const piece = ` ${label} `;
+    const from = text.length + 1;
+    text += `─${piece}`;
+    spans.push({ from, to: from + piece.length, tone: active ? "inverse" : "normal", action });
+  });
+  text += "─".repeat(Math.max(0, cols - text.length));
+  return { text: fit(text, cols), tone: "dim", spans };
+};
 
 export const keyBar = (keys, cols) => {
   const spans = [];
@@ -35,13 +80,20 @@ export const keyBar = (keys, cols) => {
   return { text, spans };
 };
 
-export const frame = ({ grid, title, info = "", body, keys = [], footer, cursor = null }) => {
-  const rows = grid.rows - 2;
+export const frame = ({ grid, title, info = "", status = BLANK, body, keys = [], footer, cursor = null, gap = true }) => {
+  const rows = contentRows(grid, gap);
   const filled = [...body.slice(0, rows), ...Array.from({ length: Math.max(0, rows - body.length) }, () => BLANK)];
 
   return {
-    lines: [titleBar(title, info, grid.cols), ...filled, footer ?? keyBar(keys, grid.cols)],
-    cursor: cursor && { row: cursor.row + 1, col: cursor.col },
+    lines: [
+      { text: "", bar: true },
+      { text: spread(` ${title}`, `${info} `, grid.cols), tone: "bright" },
+      status,
+      ...filled,
+      ...(gap ? [BLANK] : []),
+      footer ?? keyBar(keys, grid.cols),
+    ],
+    cursor: cursor && { row: cursor.row + HEADER_ROWS, col: cursor.col },
   };
 };
 

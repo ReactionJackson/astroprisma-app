@@ -3,20 +3,19 @@ import seeded from "../utils/seeded";
 import { LAST_HEX } from "./hexes";
 
 const MINUTE = 60 * 1000;
-const HOUR = 60 * MINUTE;
 const MISHAP_CHANCE = 1 / 8;
-const LATE_DELAY = 30 * MINUTE;
+const LATE_DELAY = 10 * MINUTE;
 const DENT_REFUND = 0.25;
 const CUSTOMS_FEE = 10;
 const SAMPLE_MAX_PRICE = 20;
-const STOCK = { items: 6, trinkets: 2 };
+const STOCK = 6;
 
 export const MAX_IN_FLIGHT = 3;
 
 export const DELIVERIES = [
-  { id: "express", label: "EXPRESS", wait: 10 * MINUTE, rate: 2 },
-  { id: "standard", label: "STANDARD", wait: HOUR, rate: 1.5 },
-  { id: "cargo", label: "CARGO", wait: 3 * HOUR, rate: 1 },
+  { id: "express", label: "EXPRESS", wait: 5 * MINUTE, fee: 20 },
+  { id: "standard", label: "STANDARD", wait: 15 * MINUTE, fee: 10 },
+  { id: "cargo", label: "CARGO", wait: 30 * MINUTE, fee: 0 },
 ];
 
 export const SUPPLIES = [
@@ -34,24 +33,8 @@ export const SUPPLIES = [
   { id: "heat-bomb", name: "HEAT BOMB", price: 20, pitch: "TOASTY! FOR THEM. NOT YOU. HOPEFULLY." },
   { id: "taser-shell", name: "TASER SHELL", price: 20, pitch: "A SHOCKING PURCHASE. I APOLOGISE FOR NOTHING." },
   { id: "flash-round", name: "FLASH ROUND", price: 20, pitch: "SAY CHEESE! THEY WON'T. THEY'LL BE STUNNED." },
-  { id: "stratagen-hormones", name: "STRATAGEN HORMONES", price: 30, pitch: "BIG BRAIN IN A SMALL VIAL. SIDE EFFECTS: SMUGNESS." },
-  { id: "vesterone-stimulant", name: "VESTERONE STIMULANT", price: 30, pitch: "FOR THE GRACEFUL. OR THE CURRENTLY TRIPPING OVER THINGS." },
-  { id: "testogre-hormones", name: "TESTOGRE HORMONES", price: 30, pitch: "OPEN JARS. LIFT CRATES. FIGHT A BEAR. ONE OF THOSE." },
-  { id: "electroxyn-capsule", name: "ELECTROXYN CAPSULE", price: 30, pitch: "YOU'LL UNDERSTAND COMPUTERS. COMPUTERS WON'T UNDERSTAND YOU." },
-  { id: "tricillin-tablet", name: "TRICILLIN TABLET", price: 50, pitch: "A LITTLE BIT OF EVERYTHING. LIKE ME, BUT CHEWABLE." },
-  { id: "supranova-physic", name: "SUPRANOVA PHYSIC", price: 50, pitch: "PICK A STAT. ANY STAT. NO, NOT CHARISMA. WE'RE OUT." },
   { id: "netlink", name: "NETLINK", price: 75, pitch: "TURN YOUR BRAIN OFF AND ON AGAIN. WORKS FOR ME." },
   { id: "zero-g-liquor", name: "ZERO-G LIQUOR", price: 50, pitch: "IT FLOATS OUT OF THE GLASS. SO DOES YOUR JUDGEMENT." },
-];
-
-export const TRINKETS = [
-  { id: "astro-duck", name: "ASTRO DUCK", price: 25, pitch: "WATERPROOF. SPACEPROOF. EMOTIONALLY UNAVAILABLE." },
-  { id: "fuzzy-dice", name: "FUZZY DICE", price: 35, pitch: "HANG THEM UP. ROLL NOTHING. FEEL EVERYTHING." },
-  { id: "space-cactus", name: "SPACE CACTUS", price: 45, pitch: "NEEDS NO WATER, NO LIGHT, NO LOVE. RELATABLE." },
-  { id: "newtons-cradle", name: "NEWTON'S CRADLE", price: 60, pitch: "CLICK. CLACK. CLICK. CLACK. YOU ARE WELCOME." },
-  { id: "snow-globe", name: "SNOW GLOBE", price: 80, pitch: "A TINY STATION FOREVER IN A STORM. JUST LIKE HOME!" },
-  { id: "lava-lamp", name: "LAVA LAMP", price: 120, pitch: "BLOBS GO UP. BLOBS GO DOWN. THAT IS THE MAGIC." },
-  { id: "fish-tank", name: "FISH TANK", price: 400, pitch: "THREE FISH. ONE TANK. ZERO REFUNDS. NAMES OPTIONAL." },
 ];
 
 const COURIER_NOTES = [
@@ -73,40 +56,34 @@ const STOWAWAYS = [
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
 
-export const itemById = (id) => [...SUPPLIES, ...TRINKETS].find((item) => item.id === id);
+export const itemById = (id) => SUPPLIES.find((item) => item.id === id);
 
-const dayOf = (now) => {
+const hourOf = (now) => {
   const date = new Date(now);
-  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  return date.getFullYear() * 1000000 + (date.getMonth() + 1) * 10000 + date.getDate() * 100 + date.getHours();
 };
 
-export const dailyStock = (now) => {
-  const random = seeded(dayOf(now));
-  const draw = (items, count) =>
-    items
-      .map((item) => ({ item, order: random() }))
-      .sort((first, second) => first.order - second.order)
-      .slice(0, count)
-      .map(({ item }) => item);
-  return { items: draw(SUPPLIES, STOCK.items), trinkets: draw(TRINKETS, STOCK.trinkets) };
+export const hourlyStock = (now) => {
+  const random = seeded(hourOf(now));
+  return SUPPLIES.map((item) => ({ item, order: random() }))
+    .sort((first, second) => first.order - second.order)
+    .slice(0, STOCK)
+    .map(({ item }) => item);
 };
 
 export const restockAt = (now) => {
   const date = new Date(now);
-  date.setHours(24, 0, 0, 0);
+  date.setMinutes(60, 0, 0);
   return date.getTime();
 };
 
-export const isTrinket = (id) => TRINKETS.some((item) => item.id === id);
-
 export const deliveryById = (id) => DELIVERIES.find((delivery) => delivery.id === id);
 
-export const deliveryCost = (item, delivery) => Math.ceil(item.price * delivery.rate);
+export const deliveryCost = (item, delivery) => item.price + delivery.fee;
 
 export const feeLabel = (fee) => (fee ? `+${fee} ◆` : "FREE");
 
-export const waitLabel = (milliseconds) =>
-  milliseconds >= HOUR ? `${Math.round(milliseconds / HOUR)} HR` : `${Math.round(milliseconds / MINUTE)} MIN`;
+export const waitLabel = (milliseconds) => `${Math.round(milliseconds / MINUTE)} MIN`;
 
 export const countdown = (milliseconds) => {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
@@ -118,8 +95,7 @@ export const countdown = (milliseconds) => {
 const rollMishap = (item) => {
   if (Math.random() >= MISHAP_CHANCE) return null;
 
-  const trinket = isTrinket(item.id);
-  const type = pick(trinket ? ["stowaway", "note", "customs", "sample", "late", "dented"] : ["wrong", "stowaway", "note", "customs", "sample", "late", "dented", "double"]);
+  const type = pick(["wrong", "stowaway", "note", "customs", "sample", "late", "dented", "double"]);
   const cheaper = SUPPLIES.filter(({ id, price }) => id !== item.id && price <= item.price);
 
   if (type === "wrong" && cheaper.length) return { type, itemId: pick(cheaper).id };
@@ -164,13 +140,7 @@ export const inFlight = (orders, now) => orders.filter((order) => ["flight", "de
 
 export const waiting = (orders, now) => orders.filter((order) => parcelState(order, now) === "arrived");
 
-export const installedTrinkets = (orders) =>
-  orders.filter((order) => order.collectedAt && !order.lost && isTrinket(order.itemId)).map(({ itemId }) => itemId);
-
-export const pendingTrinkets = (orders) =>
-  orders.filter((order) => !order.collectedAt && isTrinket(order.itemId)).map(({ itemId }) => itemId);
-
-const sheetLine = (item, count = 1) => (isTrinket(item.id) ? `${item.name} INSTALLED IN YOUR CABIN.` : `${count} × ${item.name} DELIVERED.`);
+const sheetLine = (item, count = 1) => `${count} × ${item.name} DELIVERED.`;
 
 export const openParcel = (order, paidCustoms) => {
   const item = itemById(order.itemId);

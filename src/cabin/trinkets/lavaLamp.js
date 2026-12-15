@@ -79,7 +79,7 @@ const buildCap = (metal) =>
 const buildLavaLamp = () => {
   const group = new THREE.Group();
   const metal = standard(0xb87333, 0.28, 1);
-  const liquid = physical(0x7a1fa8, 0.1, { transparent: true, opacity: 0.62, emissive: 0x3a0a5c, emissiveIntensity: 0.6, depthWrite: false });
+  const liquid = physical(0x7a1fa8, 0.1, { transparent: true, opacity: 0.85, emissive: 0x3a0a5c, emissiveIntensity: 0.6, depthWrite: false });
   const wax = standard(0xff5a1f, 0.4, 0, { emissive: 0xff3d14, emissiveIntensity: 1.6 });
   const fluid = part(lathe(VESSEL.map(([r, y]) => [r - 0.0009, y]), 48), liquid);
   const vessel = part(lathe(VESSEL, 48), glass(0.12));
@@ -92,7 +92,7 @@ const buildLavaLamp = () => {
       [0, 0.002, -0.022],
       [0, 0.0012, -0.04],
       [0.008, -0.001, -0.07],
-      [0.004, -0.02, -0.09],
+      [0.004, 0.0012, -0.1],
     ], 0.0012, 24),
     standard(0x1a1a1a, 0.55),
   );

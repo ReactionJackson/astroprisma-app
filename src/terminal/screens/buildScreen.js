@@ -1,12 +1,15 @@
+import { formatDate, formatTime } from "../calendar";
 import { fit, keyBar, pad, spread } from "../layout";
 import archiveScreen from "./archiveScreen";
 import bootScreen from "./bootScreen";
 import chartScreen from "./chartScreen";
+import KINDS from "../kinds";
 import docScreen from "./docScreen";
 import findScreen from "./findScreen";
 import homeScreen from "./homeScreen";
 import listScreen from "./listScreen";
 import loginScreen from "./loginScreen";
+import recordScreen from "./recordScreen";
 import shopScreen, { orderScreen } from "./shopScreen";
 import systemScreen from "./systemScreen";
 
@@ -83,6 +86,11 @@ const popupBox = ({ title, text, options, choice, layout, width: wanted = POPUP_
   ];
 };
 
+const systemBar = ({ grid: { cols }, date, now }) => ({
+  text: spread(` ${cols < 40 ? "PRISMA-TECH" : "PRISMA-TECH/OS 4.1"}`, `${date ? `${formatDate(date, true)}  ` : ""}${formatTime(now)} `, cols),
+  bar: true,
+});
+
 const clip = (spans = [], left, right) =>
   spans.flatMap((span) => [
     ...(span.from < left ? [{ ...span, to: Math.min(span.to, left) }] : []),
@@ -131,14 +139,17 @@ const buildScreen = (state) => {
   const { powered, grid, view, file, dialog } = state;
   if (!powered || !grid) return EMPTY;
 
-  const build = view.name === "doc" ? file && docScreen : SCREENS[view.name];
+  const build = view.name === "doc" ? file && (KINDS[file.kind].facts ? recordScreen : docScreen) : SCREENS[view.name];
   if (!build) return EMPTY;
 
   const screen = build(state);
-  const footer = view.name === "boot" ? null : footerFor(state);
-  if (!footer) return screen;
+  if (!screen.lines[0]?.bar) return screen;
 
+  const footer = footerFor(state);
   const lines = dialog?.type === "popup" ? overlay(screen.lines, popupBox(dialog, grid.cols), grid.cols) : [...screen.lines];
+  lines[0] = systemBar(state);
+  if (!footer) return { ...screen, lines };
+
   const row = lines.length - 1;
   lines[row] = footer.line;
   const cursor = footer.col !== undefined ? { row, col: footer.col } : dialog ? null : screen.cursor;

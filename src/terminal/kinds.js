@@ -1,6 +1,15 @@
 import { LAST_HEX } from "./hexes";
 
 const RECORD_FIELDS = ["hex", "title"];
+const RECORD_FACTS = [["title", "hex"]];
+const CONTACT_FACTS = [
+  ["title", "hex", "age"],
+  ["form", "style"],
+  ["build", "skin"],
+  ["hair", "mark"],
+  ["voice", "manner"],
+  ["trade", "faction"],
+];
 
 const KINDS = {
   log: {
@@ -19,6 +28,7 @@ const KINDS = {
     prompt: "CONTACT",
     key: "C",
     fields: RECORD_FIELDS,
+    facts: CONTACT_FACTS,
   },
   place: {
     folder: "PLACES",
@@ -28,6 +38,7 @@ const KINDS = {
     prompt: "PLACE",
     key: "P",
     fields: RECORD_FIELDS,
+    facts: RECORD_FACTS,
   },
   relic: {
     folder: "RELICS",
@@ -37,6 +48,7 @@ const KINDS = {
     prompt: "RELIC",
     key: "R",
     fields: RECORD_FIELDS,
+    facts: RECORD_FACTS,
   },
   signal: {
     folder: "SIGNALS",
@@ -46,6 +58,7 @@ const KINDS = {
     prompt: "SIGNAL",
     key: "S",
     fields: RECORD_FIELDS,
+    facts: RECORD_FACTS,
   },
   note: {
     folder: "NOTES",
@@ -55,6 +68,22 @@ const KINDS = {
     prompt: "TITLE",
     fields: ["title"],
   },
+};
+
+export const FACT_LABELS = {
+  title: "NAME",
+  hex: "LOCATION",
+  age: "AGE",
+  form: "FORM",
+  style: "STYLE",
+  build: "BUILD",
+  skin: "SKIN",
+  hair: "HAIR",
+  mark: "MARK",
+  voice: "VOICE",
+  manner: "MANNER",
+  trade: "TRADE",
+  faction: "FACTION",
 };
 
 export const NUMBERS = { cycle: { label: "CYC", max: 99 }, hex: { label: "HEX", max: LAST_HEX } };
@@ -70,6 +99,8 @@ export const validNumber = (field, value) =>
   String(value).length === NUMBER_LENGTH && Number(value) >= 1 && Number(value) <= NUMBERS[field].max;
 
 export const FILING_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].key);
+
+export const DATABASE_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].facts);
 
 export const countLabel = (kind, count) => `${count} ${count === 1 ? KINDS[kind].noun : KINDS[kind].plural}`;
 

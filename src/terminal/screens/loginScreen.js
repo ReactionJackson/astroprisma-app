@@ -1,6 +1,6 @@
 import { formatDate, formatTime } from "../calendar";
 import { numberLabel } from "../kinds";
-import { boxed, fit, frame, indentOf, spread } from "../layout";
+import { boxed, contentRows, fit, frame, indentOf, spread } from "../layout";
 import KEYS from "./keys";
 
 // Constants:
@@ -101,13 +101,13 @@ const welcomeBody = ({ grid, view, operator, elapsed, date, now, lastLog }) => {
 
 const loginScreen = (state) => {
   const { grid, view, operators, operator } = state;
-  const rows = grid.rows - 2;
+  const rows = contentRows(grid);
 
   if (view.mode === "welcome") {
     const body = welcomeBody(state);
     const top = Math.max(0, Math.floor((rows - 6) / 2));
     return {
-      ...frame({ grid, title: "NAVCOM/OS 4.1", info: operator.name, body: [...Array(top).fill({ text: "" }), ...body] }),
+      ...frame({ grid, title: operator.name, body: [...Array(top).fill({ text: "" }), ...body] }),
       items: [],
     };
   }
@@ -118,8 +118,7 @@ const loginScreen = (state) => {
     return {
       ...frame({
         grid,
-        title: "NAVCOM/OS 4.1",
-        info: "NEW OPERATOR",
+        title: "NEW OPERATOR",
         body: [...top, ...form.lines],
         keys: [{ key: "↵", label: "NEXT", action: { type: "enter" } }, KEYS.back],
         cursor: { row: top.length + form.cursor.row, col: form.cursor.col },
@@ -134,8 +133,7 @@ const loginScreen = (state) => {
   return {
     ...frame({
       grid,
-      title: "NAVCOM/OS 4.1",
-      info: "OPERATOR LOGIN",
+      title: "OPERATOR LOGIN",
       body: [...header(grid.cols, rows - list.length), ...list],
       keys: [KEYS.select, { key: "↵", label: "LOG IN", action: { type: "enter" } }, KEYS.erase],
     }),

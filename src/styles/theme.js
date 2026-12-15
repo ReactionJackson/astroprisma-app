@@ -2,6 +2,9 @@ const theme = {
   media: {
     desktop: "(min-width: 900px) and (min-height: 560px)",
   },
+  sizes: {
+    deck: "3.5vh",
+  },
   phosphor: [0.24, 1, 0.5],
   colours: {
     room: "#050605",

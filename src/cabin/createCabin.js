@@ -10,9 +10,10 @@ import buildSpace from "./buildSpace";
 import { GRAIN_SHADER } from "./spaceShaders";
 import { reseed } from "./textures";
 
-const FOV = 60;
-const EYE = new THREE.Vector3(0, 1.26, 0);
-const MONITOR_DEPTH = 0.5;
+export const FOV = 45;
+const MONITOR_Z = -0.5;
+const MONITOR_DISTANCE = 0.7;
+const EYE = new THREE.Vector3(0, 1.26, MONITOR_Z + MONITOR_DISTANCE);
 const MONITOR_BODY = 0.42;
 const HEAD_RANGE = { x: 0.015, y: 0.008 };
 const HEAD_EASING = 1.4;
@@ -74,7 +75,7 @@ const createCabin = (canvas, { onParallax, sounds }) => {
   const pointAtMonitorDepth = (x, y, width, height) => {
     raycaster.setFromCamera(new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
     const { origin, direction } = raycaster.ray;
-    return origin.clone().addScaledVector(direction, (-MONITOR_DEPTH - origin.z) / direction.z);
+    return origin.clone().addScaledVector(direction, (MONITOR_Z - origin.z) / direction.z);
   };
 
   const resize = (width, height, monitor) => {
@@ -92,10 +93,10 @@ const createCabin = (canvas, { onParallax, sounds }) => {
     room.placeMonitor({
       centre: pointAtMonitorDepth(middle, monitor.top + monitor.height / 2, width, height),
       base: pointAtMonitorDepth(middle, monitor.top + monitor.height, width, height),
-      width: (monitor.width * MONITOR_DEPTH) / focal,
-      height: (monitor.height * MONITOR_DEPTH) / focal,
+      width: (monitor.width * MONITOR_DISTANCE) / focal,
+      height: (monitor.height * MONITOR_DISTANCE) / focal,
       depth: MONITOR_BODY,
-      ceiling: pointAtMonitorDepth(middle, 0, width, height).y - HEAD_RANGE.y,
+      eye: EYE,
     });
     renderer.shadowMap.needsUpdate = true;
   };
@@ -111,7 +112,7 @@ const createCabin = (canvas, { onParallax, sounds }) => {
     const shiftX = head.x * HEAD_RANGE.x;
     const shiftY = head.y * HEAD_RANGE.y;
     camera.position.set(EYE.x + shiftX, EYE.y - shiftY, EYE.z);
-    onParallax((-shiftX * focal) / MONITOR_DEPTH, (-shiftY * focal) / MONITOR_DEPTH);
+    onParallax((-shiftX * focal) / MONITOR_DISTANCE, (-shiftY * focal) / MONITOR_DISTANCE);
 
     glow += ((powered ? 1 : 0) - glow) * (1 - Math.exp(-delta * (powered ? 1.6 : 6)));
     room.update(time, glow);
@@ -125,7 +126,7 @@ const createCabin = (canvas, { onParallax, sounds }) => {
   return {
     resize,
     setPointer: (x, y) => target.set(x, y),
-    setTrinkets: room.setTrinkets,
+    setDecor: room.setDecor,
     setPowered: (value) => {
       powered = value;
     },

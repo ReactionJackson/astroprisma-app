@@ -26,8 +26,7 @@ const LINES = {
   afternoon: { mood: "happy", lines: ["AFTERNOON, CAPTAIN! THE PERFECT TIME TO SPEND SERUM YOU HAVEN'T EARNED YET.", "WELCOME BACK, VALUED CUSTOMER! YOUR WALLET LOOKS... BRAVE."] },
   evening: { mood: "wink", lines: ["EVENING, CAPTAIN! NOTHING SAYS 'RELAXING' LIKE A GRENADE CATALOGUE.", "WELCOME TO ASTRO-MART, WHERE THE STARS ARE FREE AND EVERYTHING ELSE ISN'T."] },
   night: { mood: "smug", lines: ["SHOPPING AT THIS HOUR? I DON'T JUDGE. I DO KEEP RECORDS, THOUGH.", "IT'S THE MIDDLE OF THE NIGHT, CAPTAIN. PERFECT TIME FOR A GRENADE."] },
-  items: { mood: "happy", lines: ["SIX ITEMS. HAND-PICKED BY AN ALGORITHM THAT RESENTS YOU.", "FRESH STOCK EVERY DAY. YESTERDAY'S STOCK? DON'T ASK.", "BOOK PRICE PLUS A MODEST DELIVERY FEE FOR MY GENIUS."] },
-  trinkets: { mood: "wink", lines: ["PURELY DECORATIVE. LIKE MY PERSONALITY.", "THINGS FOR YOUR CABIN. THEY DO NOTHING. BEAUTIFULLY.", "TWO A DAY. COLLECT THEM ALL. I DARE YOU."] },
+  items: { mood: "happy", lines: ["SIX ITEMS. HAND-PICKED BY AN ALGORITHM THAT RESENTS YOU.", "FRESH STOCK EVERY HOUR. LAST HOUR'S STOCK? DON'T ASK.", "BOOK PRICE PLUS A MODEST DELIVERY FEE FOR MY GENIUS."] },
   ordersEmpty: { mood: "sad", lines: ["NO PARCELS. NOT ONE. I'M NOT CRYING, IT'S COOLANT."] },
   ordersFlight: { mood: "happy", lines: ["YOUR PARCELS ARE IN SAFE HANDS. WELL. CLAWS.", "TRACKING YOUR PARCELS WITH LOVE AND MILD SURVEILLANCE."] },
   ordersArrived: { mood: "alarmed", lines: ["SOMETHING IS IN YOUR AIRLOCK! PROBABLY YOURS! GO ON!"] },
@@ -37,12 +36,10 @@ const LINES = {
   express: { mood: "wink", lines: ["EXPRESS! IMPATIENCE IS OUR MOST PROFITABLE PRODUCT."] },
   cargo: { mood: "smug", lines: ["FREE CARGO. I AM BASICALLY A CHARITY. TELL YOUR FRIENDS.", "CARGO CLASS. FREE, SLOW, AND ONLY SLIGHTLY DAMP."] },
   full: { mood: "sad", lines: ["OUR DRONES HAVE UNIONISED. THREE PARCELS IN FLIGHT AT A TIME."] },
-  owned: { mood: "smug", lines: ["YOU ALREADY HAVE ONE. ONE IS THE CORRECT NUMBER."] },
   waiting: { mood: "smug", lines: ["STILL IN FLIGHT. STARING AT THE RECEIPT WON'T HELP. I'VE TRIED."] },
   delayed: { mood: "sad", lines: ["SLIGHT DELAY. THE DRONE STOPPED TO LOOK AT A COMET. WE'VE ALL BEEN THERE."] },
   customs: { mood: "angry", lines: ["PIRATES! IN MY DELIVERY LANE! THEY WANT A 'CUSTOMS FEE'. RUDE."] },
   collected: { mood: "happy", lines: ["SIGNED, SEALED, DELIVERED. MOSTLY SEALED.", "ANOTHER FLAWLESS DELIVERY! PLEASE RATE ME FIVE STARS. OR ELSE."] },
-  installed: { mood: "wink", lines: ["INSTALLED! YOUR CABIN IS NOW 4% LESS DEPRESSING."] },
   delivered: {
     mood: "happy",
     lines: [
@@ -87,12 +84,12 @@ export const purchaseLine = (order) => {
   return martyLine(order.total <= 30 ? "cheap" : "fair");
 };
 
-export const collectLine = (order, { lost }, trinket) => {
+export const collectLine = (order, { lost }) => {
   if (lost) return martyLine("lost");
   const type = order.mishap?.type;
   if (type === "customs") return martyLine("paid");
   if (type && LINES[type]) return martyLine(type);
-  return martyLine(trinket ? "installed" : "collected");
+  return martyLine("collected");
 };
 
 const artRows = ({ mood, talking, blinking, frame }) => {

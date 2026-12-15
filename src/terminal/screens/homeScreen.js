@@ -1,30 +1,26 @@
 import ARCHIVE from "../archive";
 import { formatDate, formatTime } from "../calendar";
-import KINDS, { countLabel, numberLabel } from "../kinds";
-import { fit, frame, pad, rule } from "../layout";
+import KINDS, { DATABASE_KINDS, countLabel, numberLabel } from "../kinds";
+import { acrossColumns, contentRows, fit, frame, menuColumns, menuRow, rule } from "../layout";
 import { inFlight, waiting } from "../shop";
 import wrapText from "../wrapText";
 import KEYS from "./keys";
 
 // Constants:
-const MENU = [
-  { digit: "1", kind: "log" },
-  { digit: "2", kind: "contact" },
-  { digit: "3", kind: "place" },
-  { digit: "4", kind: "relic" },
-  { digit: "5", kind: "signal" },
-  { digit: "6", kind: "note" },
+const WRITE = [{ digit: "1", kind: "log" }, { digit: "2", database: true }, { digit: "3", kind: "note" }];
+const SHIP = [
+  { digit: "5", label: "NAV CHART", action: { type: "go", view: { name: "chart" } } },
   {
-    digit: "7",
+    digit: "6",
     label: "ARCHIVE",
     action: { type: "go", view: { name: "archive" } },
     count: `${ARCHIVE.length} FILES`,
     total: ARCHIVE.length,
   },
-  { digit: "8", label: "NAV CHART", action: { type: "go", view: { name: "chart" } } },
-  { digit: "9", label: "ASTRO-MART", shop: true },
-  { digit: "0", label: "SYSTEM", action: { type: "go", view: { name: "system" } } },
+  { digit: "7", label: "ASTRO-MART", shop: true },
+  { digit: "8", label: "SYSTEM", action: { type: "go", view: { name: "system" } } },
 ];
+const MENU = [...WRITE, ...SHIP];
 const PREVIEW_LINES = 2;
 const MORE = " [...]";
 
@@ -36,12 +32,24 @@ const shopItem = (item, orders, now) => {
 };
 
 const menuItems = (files, orders, now) =>
-  MENU.map((item) => {
-    if (item.shop) return shopItem(item, orders, now);
-    if (!item.kind) return item;
+  MENU.map((item, index) => {
+    if (item.shop) return { ...shopItem(item, orders, now), index };
+    if (item.database) {
+      const count = files.filter(({ kind }) => DATABASE_KINDS.includes(kind)).length;
+      return {
+        ...item,
+        index,
+        label: "DATABASE",
+        count: `${count} ${count === 1 ? "RECORD" : "RECORDS"}`,
+        total: count,
+        action: { type: "go", view: { name: "list", kind: DATABASE_KINDS[0] } },
+      };
+    }
+    if (!item.kind) return { ...item, index };
     const count = files.filter(({ kind }) => kind === item.kind).length;
     return {
       ...item,
+      index,
       label: KINDS[item.kind].folder,
       count: countLabel(item.kind, count),
       total: count,
@@ -49,38 +57,13 @@ const menuItems = (files, orders, now) =>
     };
   });
 
-const itemText = ({ digit, label, count: full, total }, width) => {
-  const count = width < 30 && total !== undefined ? String(total) : full;
-  const left = `${digit}  ${label} `;
-  if (!count) return left.length < width ? left.padEnd(width, ".") : pad(left.trimEnd(), width);
-  const dots = width - left.length - count.length - 1;
-  return dots < 2 ? pad(`${left}${count}`, width) : `${left}${".".repeat(dots)} ${count}`;
-};
-
-const menuLayout = (count, cols) => {
-  const columns = cols >= 40 ? 2 : 1;
-  return {
-    columns,
-    width: columns === 2 ? Math.floor((cols - 4) / 2) : cols - 2,
-    perColumn: Math.ceil(count / columns),
-  };
-};
-
 const menuLines = (items, selected, cols) => {
-  const { columns, width, perColumn } = menuLayout(items.length, cols);
+  const { columns, width } = menuColumns(cols);
+  if (columns === 1) return items.map((item) => menuRow([item], width, selected));
 
-  return Array.from({ length: perColumn }, (_, row) => {
-    const spans = [];
-    const text = Array.from({ length: columns }, (_, column) => {
-      const index = row + column * perColumn;
-      const item = items[index];
-      if (!item) return "";
-      const from = 1 + column * (width + 2);
-      spans.push({ from, to: from + width, action: item.action, tone: index === selected ? "inverse" : undefined });
-      return itemText(item, width);
-    }).join("  ");
-    return { text: ` ${text}`, spans };
-  });
+  const left = items.slice(0, WRITE.length);
+  const right = items.slice(WRITE.length);
+  return Array.from({ length: Math.max(left.length, right.length) }, (_, row) => menuRow([left[row], right[row]], width, selected));
 };
 
 const withMore = (text, cols) => {
@@ -110,32 +93,27 @@ const lastEntryLines = (files, cols, room) => {
   ];
 };
 
-const homeScreen = ({ grid, operator, files, orders, selected, date, now }) => {
-  const { cols, rows } = grid;
+const homeScreen = ({ grid, operator, files, orders, selected, now }) => {
+  const { cols } = grid;
   const items = menuItems(files, orders, now);
   const arrived = waiting(orders, now).length;
-  const layout = menuLayout(items.length, cols);
-  const body = [
-    { text: fit(` ${[operator.name, operator.vessel, operator.system].filter(Boolean).join(" · ")}`, cols), tone: "bright" },
-    arrived
-      ? { text: fit(` ${Math.floor(now / 1000) % 2 ? " " : "▲"} ${arrived > 1 ? `${arrived} PARCELS` : "PARCEL"} IN AIRLOCK`, cols), tone: "bright", action: { type: "shop", tab: "orders" } }
-      : { text: "" },
-    ...menuLines(items, selected, cols),
-  ];
-  const room = rows - 2 - body.length - 1;
+  const body = menuLines(items, selected, cols);
+  const room = contentRows(grid) - body.length - 1;
   if (room >= 4) body.push({ text: "" }, ...lastEntryLines(files, cols, room));
 
   return {
     ...frame({
       grid,
-      title: cols < 40 ? "NAVCOM" : "NAVCOM/OS 4.1",
-      info: `${formatDate(date, true)}  ${formatTime(now)}`,
+      title: [operator.name, operator.vessel, operator.system].filter(Boolean).join(" · "),
+      status: arrived
+        ? { text: fit(` ${Math.floor(now / 1000) % 2 ? " " : "▲"} ${arrived > 1 ? `${arrived} PARCELS` : "PARCEL"} IN AIRLOCK`, cols), tone: "bright", action: { type: "shop", tab: "orders" } }
+        : undefined,
       body,
       keys: [{ key: "0-9", label: "SELECT", action: { type: "none" } }, KEYS.open, KEYS.find, KEYS.logOff],
     }),
     items: items.map(({ action }) => action),
     digits: items.map(({ digit }) => digit),
-    columnStep: layout.columns === 2 ? layout.perColumn : 0,
+    across: menuColumns(cols).columns === 2 ? acrossColumns(WRITE.length, items.length) : undefined,
   };
 };
 

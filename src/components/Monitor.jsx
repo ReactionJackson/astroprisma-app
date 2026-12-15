@@ -1,4 +1,64 @@
-import styled, { css } from "styled-components";
+import styled, { css, keyframes } from "styled-components";
+import { FOV } from "../cabin/createCabin";
+
+// Constants:
+const EDGE = "#111209";
+const PERSPECTIVE = `${50 / Math.tan((FOV * Math.PI) / 360)}vh`;
+const DECK_DEPTH = "12vh";
+const BEND_RADIUS = 2.4;
+const BEND_SLICES = 8;
+const BEND_STEP = Math.PI / 2 / BEND_SLICES;
+const BEND = Array.from({ length: BEND_SLICES }, (_, index) => {
+  const from = index * BEND_STEP;
+  const turn = (index + 0.5) / BEND_SLICES;
+  return {
+    y: BEND_RADIUS * (Math.sin(from) - 1),
+    z: BEND_RADIUS * (1 - Math.cos(from)),
+    angle: from + BEND_STEP / 2,
+    length: 2.1 * BEND_RADIUS * Math.sin(BEND_STEP / 2),
+    shade: 0.12 * Math.sin(Math.PI * turn) - 0.3 * (1 - turn) ** 2,
+  };
+});
+const LAMPS = [
+  { colour: "#7dff9a", blink: false },
+  { colour: "#ffb040", blink: true },
+  { colour: "#ff5b3a", blink: false },
+];
+const SCREEN_RADIUS = { mobile: { x: 22, y: 28 }, desktop: { x: 34, y: 44 } };
+const BEVEL = { mobile: { top: 14, side: 12, bottom: 17 }, desktop: { top: 30, side: 28, bottom: 38 } };
+
+const shadeColour = (shade) => (shade < 0 ? `rgba(0, 0, 0, ${-shade})` : `rgba(255, 255, 255, ${shade})`);
+
+const bevelWidth = (size) => `${BEVEL[size].top}px ${BEVEL[size].side}px ${BEVEL[size].bottom}px`;
+
+const screenRadius = (size) => `${SCREEN_RADIUS[size].x}px / ${SCREEN_RADIUS[size].y}px`;
+
+const openingRadius = (size) => {
+  const { x, y } = SCREEN_RADIUS[size];
+  const { top, side, bottom } = BEVEL[size];
+  return `${x + side}px / ${y + top}px ${y + top}px ${y + bottom}px ${y + bottom}px`;
+};
+
+const surface = css`
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-right: 1px solid ${EDGE};
+  border-left: 1px solid ${EDGE};
+  background-color: ${({ theme }) => theme.colours.plastic};
+  background-image:
+    linear-gradient(${({ $shade = 0 }) => shadeColour($shade)}, ${({ $shade = 0 }) => shadeColour($shade)}),
+    linear-gradient(
+      90deg,
+      ${({ theme }) => theme.light.warm},
+      transparent 30%,
+      transparent 70%,
+      ${({ theme }) => theme.light.cool}
+    ),
+    ${({ theme }) => theme.textures.plastic};
+  transform-origin: top;
+`;
 
 // Styled Components:
 const Casing = styled.div`
@@ -30,7 +90,7 @@ const Casing = styled.div`
     inset 0 2px 1px rgba(255, 255, 255, 0.16),
     inset 3px 0 6px rgba(255, 255, 255, 0.04),
     inset 0 -8px 14px rgba(0, 0, 0, 0.5),
-    0 0 0 1px #111209,
+    0 0 0 1px ${EDGE},
     0 26px 40px -14px rgba(0, 0, 0, 0.85);
 
   @media (min-width: 600px) {
@@ -40,8 +100,102 @@ const Casing = styled.div`
 
   @media ${({ theme }) => theme.media.desktop} {
     width: min(100%, 98vh);
-    height: min(100%, 79vh);
+    height: min(100%, calc(79vh + ${BEND_RADIUS}vh));
+    padding-bottom: ${BEND_RADIUS}vh;
+    border-radius: 40px 40px 0 0;
   }
+`;
+
+const Base = styled.div`
+  display: none;
+
+  @media ${({ theme }) => theme.media.desktop} {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: block;
+    height: ${({ theme }) => theme.sizes.deck};
+    perspective: ${PERSPECTIVE};
+    perspective-origin: 50% calc(${({ theme }) => theme.sizes.deck} - 50vh);
+    pointer-events: none;
+  }
+`;
+
+const Bend = styled.div`
+  ${surface}
+  height: ${({ $length }) => $length}vh;
+  transform: translateY(${({ $y }) => $y}vh) translateZ(${({ $z }) => $z}vh) rotateX(${({ $angle }) => $angle}rad);
+`;
+
+const Deck = styled.div`
+  ${surface}
+  height: ${DECK_DEPTH};
+  transform: translateZ(${BEND_RADIUS}vh) rotateX(90deg);
+`;
+
+const flicker = keyframes`
+  0%, 68% { opacity: 1; }
+  70%, 100% { opacity: 0.2; }
+`;
+
+const Fittings = styled.div`
+  position: absolute;
+  top: 0.3vh;
+  right: 6%;
+  left: 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 2.2vh;
+`;
+
+const Lamps = styled.span`
+  display: flex;
+  gap: 1.2vh;
+  padding: 0.5vh 0.9vh;
+  border-radius: 0.5vh;
+  background: rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+`;
+
+const Lamp = styled.span`
+  width: 1vh;
+  height: 1vh;
+  border-radius: 50%;
+  background: ${({ $on, $colour }) => ($on ? $colour : "#1b1d16")};
+  box-shadow: ${({ $on, $colour }) => ($on ? `0 0 1.2vh ${$colour}` : "inset 0 1px 2px rgba(0, 0, 0, 0.7)")};
+  animation: ${({ $on, $blink }) => ($on && $blink ? css`${flicker} 2.6s steps(1) infinite` : "none")};
+`;
+
+const Plate = styled.span`
+  padding: 0.4vh 1.6vh;
+  border-radius: 0.4vh;
+  background: rgba(0, 0, 0, 0.16);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.5),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  color: ${({ theme }) => theme.colours.engraved};
+  font-size: 1.3vh;
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.14),
+    0 -1px 0 rgba(0, 0, 0, 0.45);
+`;
+
+const Vents = styled.span`
+  width: 20%;
+  height: 1.5vh;
+  border-radius: 0.4vh;
+  background: repeating-linear-gradient(
+    90deg,
+    ${({ theme }) => theme.colours.recess} 0 0.6vh,
+    transparent 0.6vh 1.3vh
+  );
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6);
 `;
 
 const Bezel = styled.div`
@@ -49,10 +203,10 @@ const Bezel = styled.div`
   flex: 1;
   min-height: 0;
   border-style: solid;
-  border-width: 14px 12px 17px;
+  border-width: ${bevelWidth("mobile")};
   border-color: ${({ theme }) =>
     `${theme.bevel.top} ${theme.bevel.right} ${theme.bevel.bottom} ${theme.bevel.left}`};
-  border-radius: 26px;
+  border-radius: ${openingRadius("mobile")};
   background: ${({ theme }) => theme.colours.recess};
   box-shadow:
     0 -1px 0 rgba(0, 0, 0, 0.55),
@@ -60,8 +214,8 @@ const Bezel = styled.div`
     inset 0 0 0 1px rgba(0, 0, 0, 0.75);
 
   @media (min-width: 600px) {
-    border-width: 30px 28px 38px;
-    border-radius: 44px;
+    border-width: ${bevelWidth("desktop")};
+    border-radius: ${openingRadius("desktop")};
   }
 `;
 
@@ -70,7 +224,7 @@ const Tube = styled.div`
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  border-radius: 22px / 28px;
+  border-radius: ${screenRadius("mobile")};
   background: #050705;
   box-shadow:
     0 0 0 2px #090a06,
@@ -78,7 +232,7 @@ const Tube = styled.div`
   transition: box-shadow 1.2s ease;
 
   @media (min-width: 600px) {
-    border-radius: 34px / 44px;
+    border-radius: ${screenRadius("desktop")};
   }
 `;
 
@@ -210,6 +364,22 @@ const PowerButton = styled.span`
 // Main Component:
 const Monitor = ({ ref, powered, children }) => (
   <Casing ref={ref}>
+    <Base aria-hidden="true">
+      {BEND.map(({ y, z, angle, length, shade }) => (
+        <Bend key={angle} $y={y} $z={z} $angle={angle} $length={length} $shade={shade} />
+      ))}
+      <Deck>
+        <Fittings>
+          <Lamps>
+            {LAMPS.map(({ colour, blink }) => (
+              <Lamp key={colour} $colour={colour} $blink={blink} $on={powered} />
+            ))}
+          </Lamps>
+          <Plate>NT-64 · SER 4471-C</Plate>
+          <Vents />
+        </Fittings>
+      </Deck>
+    </Base>
     <Bezel>
       <Tube $powered={powered}>
         {children}

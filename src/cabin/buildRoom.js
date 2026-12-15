@@ -1,12 +1,8 @@
 import * as THREE from "three";
 import { buildCableRun, buildDeskCables, buildHangingCables, createCableMaterials } from "./buildCables";
 import {
-  buildCalculator,
   buildCommUnit,
   buildGauge,
-  buildLamp,
-  buildMug,
-  buildNotepad,
   buildScreen,
   buildSticker,
   buildSwitchPanel,
@@ -23,7 +19,7 @@ import {
   pick,
   random,
 } from "./textures";
-import createTrinkets from "./trinkets";
+import createDecor from "./trinkets";
 
 const toRadians = THREE.MathUtils.degToRad;
 
@@ -37,7 +33,6 @@ const PORTHOLE_FACET = 6;
 const PORTHOLE_RADIUS = 0.22;
 const PORTHOLE_HEIGHT = 1.58;
 const MONITOR_INTENSITY = 2.2;
-const LAMP_INTENSITY = 0.2;
 const SPILL_INTENSITY = 0.35;
 const DUST_COUNT = 360;
 const DUST_MIN = new THREE.Vector3(-0.95, 0.95, -1.1);
@@ -63,13 +58,13 @@ const SCREENS = [
 const GAUGES = [
   { facet: 3, x: -0.13, y: 1.46, radius: 0.04, label: "PSI" },
   { facet: 4, x: 0.15, y: 1.8, radius: 0.042, label: "KPA" },
-  { facet: 6, x: 0.11, y: 1.12, radius: 0.04, label: "O2 %" },
-  { facet: 6, x: 0.22, y: 1.12, radius: 0.034, label: "AMP" },
+  { facet: 7, x: 0.09, y: 1.12, radius: 0.04, label: "O2 %" },
+  { facet: 7, x: 0.19, y: 1.12, radius: 0.034, label: "AMP" },
   { facet: 7, x: 0.12, y: 1.8, radius: 0.045, label: "RAD" },
 ];
 
 const SWITCH_PANELS = [
-  { facet: 6, x: -0.06, y: 1.12, lines: ["AUX POWER", "BUS 2"], count: 3 },
+  { facet: 6, x: 0.22, y: 1.12, lines: ["AUX POWER", "BUS 2"], count: 3 },
   { facet: 2, x: 0.1, y: 1.82, lines: ["CABIN", "LIGHTS"], count: 4 },
 ];
 
@@ -85,10 +80,6 @@ const CABLE_RUNS = [
 const RIB_FACE = 0.075;
 
 const DESK_PROPS = [
-  { build: buildLamp, x: -0.57, z: -0.78, turn: 0 },
-  { build: buildNotepad, x: -0.5, z: -0.52, turn: 0.7 },
-  { build: buildMug, x: -0.4, z: -0.62, turn: Math.PI - 0.3 },
-  { build: buildCalculator, x: 0.43, z: -0.6, turn: -0.4 },
   { build: buildSticker, x: 0.34, z: -0.52, turn: -0.2 },
   { build: buildCommUnit, x: 0.57, z: -0.78, turn: -0.65 },
 ];
@@ -138,17 +129,11 @@ const createMaterials = () => {
     hull: standard(0xffffff, 1, 0.45, { ...hull, bumpScale: 2.5 }),
     desk: standard(0xffffff, 1, 0.2, { ...desk, bumpScale: 1.5 }),
     trim: standard(0x2c2e33, 1, 0.75, { map: brushed.map, roughnessMap: brushed.roughnessMap }),
-    shade: standard(0x2a2724, 1, 0.8, { roughnessMap: brushed.roughnessMap, side: THREE.DoubleSide }),
     brass: standard(0x8a6a45, 0.4, 0.85),
     chrome: standard(0xc9ccd1, 0.3, 1),
     rubber: standard(0x0f0f11, 0.7, 0.05),
     cable: createCableMaterials(),
     plastic: standard(0x26272b, 0.5, 0.1),
-    enamel: standard(0x29453f, 0.28, 0.05),
-    enamelInside: standard(0xd8d4c8, 0.3, 0),
-    rim: standard(0x1a1c1e, 0.4, 0.6),
-    coffee: standard(0x1a0d06, 0.06, 0),
-    board: standard(0x4a3826, 0.8, 0),
     needle: standard(0xc8241a, 0.4, 0.1),
     paint: standard(0xe8e2d0, 0.6, 0),
     ledOff: standard(0x3a0d0a, 0.4, 0),
@@ -465,7 +450,6 @@ const buildRoom = ({ sounds }) => {
   const deskTop = new THREE.Mesh(tiled(new THREE.BoxGeometry(2.6, 0.05, 1.3), 2.6, 1.3), materials.desk);
   const monitorBody = buildMonitorBody(materials);
   const ports = {};
-  let lamp = null;
 
   deskTop.position.set(0, -0.025, -0.8);
   desk.add(deskTop);
@@ -480,15 +464,14 @@ const buildRoom = ({ sounds }) => {
       ports[name] = { position: position.applyMatrix4(prop.matrix), direction: direction.applyQuaternion(prop.quaternion) };
     });
     if (built.screen) screens.push(built.screen);
-    if (!built.light) return;
-    lamp = built.light;
-    castShadows(lamp, { size: 1024, radius: 5, near: 0.02, far: 1.6, normalBias: 0.004 });
   });
 
   desk.add(...buildDeskCables(materials, ports));
 
   const dust = buildDust();
-  const trinkets = createTrinkets({ porthole: facets[PORTHOLE_FACET].holder, sounds });
+  const decor = createDecor({ porthole: facets[PORTHOLE_FACET].holder, sounds, materials });
+
+  desk.add(decor.desk);
 
   group.add(
     ...facets.map(({ holder }) => holder),
@@ -502,7 +485,6 @@ const buildRoom = ({ sounds }) => {
     floor,
     desk,
     monitorBody,
-    trinkets.shelf,
     dust.points,
     windowLight,
     windowLight.target,
@@ -524,14 +506,14 @@ const buildRoom = ({ sounds }) => {
     object.receiveShadow = true;
   });
 
-  const placeMonitor = ({ centre, base, width, height, depth, ceiling }) => {
+  const placeMonitor = ({ centre, base, width, height, depth, eye }) => {
     desk.position.y = base.y;
     monitorBody.position.set(centre.x, centre.y - height * 0.04, centre.z - 0.002);
     monitorBody.scale.set(width * 0.92, height * 0.92, depth);
     monitorLight.position.set(centre.x, centre.y, centre.z + 0.03);
     monitorLight.target.position.set(centre.x, base.y, centre.z + 0.6);
     monitorSpill.position.set(centre.x, centre.y - height * 0.1, centre.z + 0.06);
-    trinkets.placeShelf({ x: centre.x, y: centre.y + height / 2, z: centre.z, width, headroom: ceiling - centre.y - height / 2 });
+    decor.placeDesk({ centre, width, height, eye });
   };
 
   let nextBlink = 0;
@@ -545,11 +527,10 @@ const buildRoom = ({ sounds }) => {
     });
     gauges.forEach((gauge) => gauge.update(time));
     dust.update(time);
-    trinkets.update(time);
+    decor.update(time);
 
     monitorLight.intensity = glow * MONITOR_INTENSITY * (0.96 + Math.random() * 0.04);
     monitorSpill.intensity = (monitorLight.intensity / MONITOR_INTENSITY) * SPILL_INTENSITY;
-    lamp.intensity = LAMP_INTENSITY * (0.93 + 0.07 * Math.sin(time * 11) * Math.sin(time * 2.7));
 
     if (time < nextBlink) return;
     nextBlink = time + 0.3;
@@ -560,7 +541,7 @@ const buildRoom = ({ sounds }) => {
     ledMesh.instanceColor.needsUpdate = true;
   };
 
-  return { group, placeMonitor, update, setTrinkets: trinkets.show, porthole: { position: portholeCentre } };
+  return { group, placeMonitor, update, setDecor: decor.show, porthole: { position: portholeCentre } };
 };
 
 export default buildRoom;

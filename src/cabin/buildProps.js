@@ -7,8 +7,6 @@ import {
   createCalculatorFace,
   createGaugeFace,
   createKeyLegends,
-  createMugTexture,
-  createPaperTexture,
   createPlateTexture,
   createScreen,
   createStickerTexture,
@@ -229,63 +227,6 @@ export const buildVent = (width, height, materials) => {
   return holder;
 };
 
-export const buildMug = (materials) => {
-  const group = new THREE.Group();
-  const profile = [
-    [0, 0.001],
-    [0.034, 0],
-    [0.037, 0.004],
-    [0.039, 0.1],
-    [0.036, 0.1],
-    [0.033, 0.008],
-    [0, 0.008],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const outside = mesh(
-    new THREE.CylinderGeometry(0.0396, 0.0376, 0.094, 48, 1, true),
-    new THREE.MeshStandardMaterial({ map: createMugTexture(), roughness: 0.28, metalness: 0.05 }),
-    0,
-    0.051,
-    0,
-  );
-  const rim = mesh(new THREE.TorusGeometry(0.0378, 0.0022, 8, 48), materials.rim, 0, 0.0995, 0);
-  const coffee = mesh(new THREE.CircleGeometry(0.0355, 32), materials.coffee, 0, 0.088, 0);
-  const handle = mesh(new THREE.TorusGeometry(0.024, 0.0065, 10, 24, Math.PI), materials.enamel, 0.039, 0.052, 0);
-
-  rim.rotation.x = Math.PI / 2;
-  coffee.rotation.x = -Math.PI / 2;
-  handle.rotation.z = -Math.PI / 2;
-  group.add(mesh(new THREE.LatheGeometry(profile, 48), materials.enamelInside), outside, rim, coffee, handle);
-  return group;
-};
-
-export const buildNotepad = (materials) => {
-  const group = new THREE.Group();
-  const paper = mesh(
-    new THREE.PlaneGeometry(0.145, 0.195),
-    new THREE.MeshStandardMaterial({ map: createPaperTexture(), roughness: 0.92 }),
-    0,
-    0.0065,
-    0.01,
-  );
-  const pen = new THREE.Group();
-  const barrel = mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.12, 14), materials.plastic);
-  const nib = mesh(new THREE.ConeGeometry(0.0045, 0.014, 14), materials.brass, 0, -0.067, 0);
-  const clip = mesh(new THREE.BoxGeometry(0.002, 0.04, 0.004), materials.chrome, 0, 0.035, 0.005);
-
-  paper.rotation.x = -Math.PI / 2;
-  nib.rotation.x = Math.PI;
-  pen.add(barrel, nib, clip);
-  pen.rotation.set(Math.PI / 2, 0, 0.9);
-  pen.position.set(0.035, 0.012, 0.02);
-  group.add(
-    mesh(new THREE.BoxGeometry(0.16, 0.006, 0.22), materials.board, 0, 0.003, 0),
-    paper,
-    mesh(new THREE.BoxGeometry(0.07, 0.008, 0.024), materials.chrome, 0, 0.008, -0.096),
-    pen,
-  );
-  return group;
-};
-
 export const buildSticker = () => {
   const group = new THREE.Group();
   const sticker = mesh(
@@ -306,33 +247,6 @@ export const buildSticker = () => {
   sticker.receiveShadow = true;
   group.add(sticker);
   return group;
-};
-
-export const buildLamp = (materials) => {
-  const group = new THREE.Group();
-  const reach = 0.075;
-  const arm = mesh(new THREE.CylinderGeometry(0.005, 0.005, reach, 10), materials.chrome, reach / 2, 0.26, 0);
-  const shade = mesh(new THREE.CylinderGeometry(0.024, 0.058, 0.07, 32, 1, true), materials.shade, reach, 0.2, 0);
-  const bulb = mesh(new THREE.SphereGeometry(0.017, 16, 12), glowing("#ffb060", 4), reach, 0.19, 0);
-  const light = new THREE.SpotLight(0xff9a48, 0, 1.8, 1.15, 0.55, 2);
-
-  arm.rotation.z = Math.PI / 2;
-  bulb.userData.noShadow = true;
-  light.position.set(reach, 0.172, 0);
-  light.target.position.set(reach, 0, 0);
-  group.add(
-    mesh(new THREE.CylinderGeometry(0.05, 0.056, 0.016, 32), materials.trim, 0, 0.008, 0),
-    mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.25, 12), materials.chrome, 0, 0.135, 0),
-    mesh(new THREE.SphereGeometry(0.009, 12, 8), materials.brass, 0, 0.26, 0),
-    arm,
-    mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.024, 8), materials.chrome, reach, 0.248, 0),
-    mesh(new THREE.TorusGeometry(0.024, 0.004, 8, 24), materials.brass, reach, 0.236, 0).rotateX(Math.PI / 2),
-    shade,
-    bulb,
-    light,
-    light.target,
-  );
-  return { group, light, ports: [port("lamp", 0, 0.006, -0.056, 0, 0, -1)] };
 };
 
 export const buildCommUnit = (materials) => {
@@ -360,7 +274,7 @@ export const buildCommUnit = (materials) => {
   return {
     group,
     screen,
-    ports: [port("comm", 0.05, 0.012, -0.055, 0, 0, -1), port("link", -0.085, 0.012, 0.025, -1, 0, 0)],
+    ports: [port("comm", 0.05, 0.012, -0.055, 0, 0, -1)],
   };
 };
 
@@ -454,9 +368,5 @@ export const buildCalculator = (materials) => {
     legendMesh,
   );
 
-  return {
-    group,
-    screen,
-    ports: [port("calc", 0.022, 0.006, -CALCULATOR.length / 2, 0, 0, -1)],
-  };
+  return { group, screen };
 };

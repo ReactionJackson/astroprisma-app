@@ -9,7 +9,7 @@ import Terminal from "./components/Terminal";
 import useNavcom from "./hooks/useNavcom";
 import usePersistentState from "./hooks/usePersistentState";
 import useViewportHeight from "./hooks/useViewportHeight";
-import { installedTrinkets } from "./terminal/shop";
+import { cabinDecor } from "./terminal/decor";
 
 // Styled Components:
 const Room = styled.main`
@@ -30,7 +30,7 @@ const Room = styled.main`
 
   @media ${({ theme }) => theme.media.desktop} {
     align-items: end;
-    padding: 0 32px 2.5vh;
+    padding: 0 32px ${({ theme }) => theme.sizes.deck};
   }
 `;
 
@@ -52,7 +52,7 @@ const App = () => {
   const monitorRef = useRef(null);
   const navcom = useNavcom();
   const height = useViewportHeight();
-  const trinkets = useMemo(() => installedTrinkets(navcom.orders), [navcom.orders]);
+  const decor = useMemo(() => cabinDecor(navcom.operator), [navcom.operator]);
 
   // Effects:
   useEffect(() => {
@@ -81,7 +81,7 @@ const App = () => {
   // Render:
   return (
     <Room $height={height}>
-      <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} trinkets={trinkets} />
+      <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} decor={decor} />
       <Monitor ref={monitorRef} powered={powered}>
         <Terminal powered={powered} sounds={soundsRef} navcom={navcom} />
       </Monitor>

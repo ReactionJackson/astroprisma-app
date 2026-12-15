@@ -1,5 +1,5 @@
 import KINDS, { numberLabel } from "../kinds";
-import { firstVisible, fit, frame, rule } from "../layout";
+import { contentRows, firstVisible, fit, frame, rule } from "../layout";
 import KEYS from "./keys";
 
 // Constants:
@@ -40,10 +40,10 @@ const resultRow = ({ file, field, at }, length, width) => {
 };
 
 const findScreen = ({ grid, files, draft, selected }) => {
-  const { cols, rows } = grid;
+  const { cols } = grid;
   const query = draft.trim().toUpperCase();
   const results = query ? search(files, query) : [];
-  const space = Math.max(1, rows - 5);
+  const space = Math.max(1, contentRows(grid) - 3);
   const first = firstVisible(selected, results.length, space);
   const prompt = `FIND  ${draft}`;
   const body = [{ text: prompt, tone: "bright" }, { text: rule(cols), tone: "dim" }];

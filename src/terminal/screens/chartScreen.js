@@ -1,5 +1,5 @@
 import HEXES, { CHART_ROWS, LAST_HEX, RING_NAMES, hexPosition, placesAt, toHex } from "../hexes";
-import { firstVisible, fit, frame, pad, rule } from "../layout";
+import { HEADER_ROWS, contentRows, firstVisible, fit, frame, pad, rule } from "../layout";
 import KEYS from "./keys";
 
 // Constants:
@@ -124,10 +124,10 @@ const chartScreen = ({ grid, operator, files, selected, hover }) => {
 
   const legendX = 7 * stride + 2;
   const side = cols - legendX >= MIN_LEGEND_WIDTH;
-  const space = grid.rows - 2;
+  const space = contentRows(grid);
   const top = side ? firstVisible(hexPosition(HEXES[cursor]).row, CHART_ROWS, space) : 0;
   const rows = chartRows({ stride, visited, current, cursor, placed: new Set(places.map(({ hex }) => hex)) });
-  const hovered = hover && hexUnder(hover.row - 1 + top, hover.cell, stride);
+  const hovered = hover && hexUnder(hover.row - HEADER_ROWS + top, hover.cell, stride);
   const labelled = hovered ?? HEXES[cursor];
   const labelPlaces = placesAt(files, labelled.number);
   if (labelPlaces.length) {

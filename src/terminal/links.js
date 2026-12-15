@@ -27,9 +27,3 @@ export const createLinker = (files) => {
   };
 };
 
-export const findReferences = (files, linker, id) =>
-  files.filter(
-    (file) =>
-      file.id !== id &&
-      [file.title, file.body].some((text) => linker(text, file.id).some((link) => link.id === id)),
-  );

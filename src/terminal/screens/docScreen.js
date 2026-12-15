@@ -1,23 +1,22 @@
 import { formatDate, formatTime } from "../calendar";
 import { placesAt } from "../hexes";
 import KINDS, { NUMBER_FIELDS, NUMBER_LENGTH, numberLabel } from "../kinds";
-import { findReferences } from "../links";
-import { fit, frame } from "../layout";
+import { HEADER_ROWS, contentRows, fit, frame } from "../layout";
 import wrapText, { locateCaret } from "../wrapText";
 import KEYS from "./keys";
 
 // Constants:
-const FILE_HINT = { key: "SELECT ↵", label: "FILE NAME", action: { type: "none" } };
-const FILE_KEY = { key: "↵", label: "FILE THIS NAME", action: { type: "fileName" } };
+export const FILE_HINT = { key: "SELECT ↵", label: "FILE NAME", action: { type: "none" } };
+export const FILE_KEY = { key: "↵", label: "FILE THIS NAME", action: { type: "fileName" } };
 
-const highlightFor = ({ text, start }, selection) => {
+export const highlightFor = ({ text, start }, selection) => {
   const end = start + text.length;
   const from = Math.max(selection.start, start);
   const to = Math.min(selection.end, end) + (selection.end > end ? 1 : 0);
   return to > from ? [from - start, to - start] : undefined;
 };
 
-const linkSpans = (line, links) =>
+export const linkSpans = (line, links) =>
   links
     .filter(({ from, to }) => to > line.start && from < line.start + line.text.length)
     .map(({ from, to, id }) => ({
@@ -58,8 +57,10 @@ const metaLine = ({ file, files, field, cols }) => {
       add(")");
     }
   }
-  add(` · ${isLog ? "" : "FILED "}${formatDate(file.date, narrow)}`);
-  if (isLog && !narrow) add(` · ${formatTime(file.createdAt)}`);
+  if (isLog) {
+    add(` · ${formatDate(file.date, narrow)}`);
+    if (!narrow) add(` · ${formatTime(file.createdAt)}`);
+  }
 
   return { line: { text: fit(text, cols), tone: "dim", spans }, fieldStarts };
 };
@@ -69,13 +70,12 @@ const namedIn = (file, files, linker) => {
   return ids.map((id) => files.find((item) => item.id === id)).filter(Boolean);
 };
 
-const referenceLine = ({ file, files, linker, cols }) => {
-  const isLog = file.kind === "log";
-  const references = isLog ? namedIn(file, files, linker) : findReferences(files, linker, file.id);
+const mentionLine = ({ file, files, linker, cols }) => {
+  const references = file.kind === "log" ? namedIn(file, files, linker) : [];
   if (!references.length) return null;
 
   const spans = [];
-  let text = isLog ? "MENTIONS  " : "SEEN IN   ";
+  let text = "MENTIONS  ";
   references.forEach((reference, index) => {
     const name = reference.kind === "log" ? `CYC ${numberLabel(reference.cycle)}` : reference.title || "UNTITLED";
     const piece = `${index ? " · " : ""}${name}`;
@@ -90,7 +90,7 @@ const referenceLine = ({ file, files, linker, cols }) => {
 };
 
 const docScreen = ({ grid, view, file, files, linker, selection, candidate }) => {
-  const { cols, rows } = grid;
+  const { cols } = grid;
   const { field } = view;
   const kind = KINDS[file.kind];
   const hasSelection = selection.start !== selection.end;
@@ -102,7 +102,7 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
   const titleLines = wrapText(file.title || (field === "title" ? "" : "UNTITLED"), cols);
   const titleLinks = linker(file.title, file.id);
   const titleRow = body.length;
-  const references = referenceLine({ file, files, linker, cols });
+  const mentions = mentionLine({ file, files, linker, cols });
 
   titleLines.forEach((line) => {
     body.push({
@@ -114,13 +114,13 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
       edit: { field: "title", start: line.start, length: line.text.length },
     });
   });
-  if (references) body.push(references);
+  if (mentions) body.push(mentions);
   body.push({ text: "" });
 
   const bodyRow = body.length;
   const bodyLines = wrapText(file.body, cols);
   const bodyLinks = linker(file.body, file.id);
-  const space = Math.max(1, rows - 2 - bodyRow);
+  const space = Math.max(1, contentRows(grid) - bodyRow);
   const bodyCaret = locateCaret(bodyLines, field === "body" ? caret : 0);
   const first = field === "body" ? Math.max(0, bodyCaret.line - space + 1) : 0;
 
@@ -152,7 +152,7 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate }) =>
       cursor: hasSelection ? null : cursor,
     }),
     items: [],
-    bodyRow: bodyRow + 1,
+    bodyRow: bodyRow + HEADER_ROWS,
   };
 };
 

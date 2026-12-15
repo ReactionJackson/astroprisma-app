@@ -529,31 +529,6 @@ export const createPlateTexture = (lines) => {
   return toTexture(canvas);
 };
 
-export const createPaperTexture = () => {
-  const { canvas, context } = createCanvas(256, 340);
-
-  context.fillStyle = "#b3aa94";
-  context.fillRect(0, 0, 256, 340);
-  for (let row = 40; row < 340; row += 16) line(context, 0, row, 256, row, "rgba(70, 100, 150, 0.35)", 1);
-  line(context, 34, 0, 34, 340, "rgba(170, 60, 60, 0.4)", 1.2);
-  context.strokeStyle = "rgba(30, 40, 80, 0.7)";
-  context.lineWidth = 1.4;
-  for (let row = 40; row < 250; row += 16) {
-    let x = 40;
-    const end = random(120, 240);
-    context.beginPath();
-    context.moveTo(x, row - 3);
-    while (x < end) {
-      x += random(3, 8);
-      context.lineTo(x, row - 3 - random(0, 8));
-    }
-    context.stroke();
-  }
-  circle(context, 190, 290, 36, "rgba(110, 70, 30, 0.12)");
-
-  return toTexture(canvas);
-};
-
 export const createStickerTexture = (src) => {
   const size = 512;
   const edge = 14;
@@ -577,54 +552,6 @@ export const createStickerTexture = (src) => {
   };
   art.src = src;
   return texture;
-};
-
-export const createMugTexture = () => {
-  const { canvas, context } = createCanvas(512, 200);
-  const emblem = 317;
-
-  context.fillStyle = "#29453f";
-  context.fillRect(0, 0, 512, 200);
-  for (let speck = 0; speck < 1400; speck += 1) {
-    context.fillStyle = `rgba(225, 232, 220, ${random(0.08, 0.5)})`;
-    context.fillRect(random(0, 512), random(0, 200), random(0.8, 2.2), random(0.8, 2.2));
-  }
-
-  context.strokeStyle = "rgba(232, 224, 200, 0.9)";
-  context.fillStyle = "rgba(232, 224, 200, 0.9)";
-  context.lineWidth = 5;
-  context.beginPath();
-  context.arc(emblem, 78, 34, 0, Math.PI * 2);
-  context.stroke();
-  context.beginPath();
-  context.ellipse(emblem, 78, 52, 12, -0.35, 0, Math.PI * 2);
-  context.lineWidth = 3;
-  context.stroke();
-  circle(context, emblem, 78, 16, "rgba(232, 224, 200, 0.9)");
-  context.font = 'bold 24px "Courier New", monospace';
-  context.textAlign = "center";
-  context.fillText("GALLEY 04", emblem, 150);
-  context.font = 'bold 14px "Courier New", monospace';
-  context.fillText("PROPERTY OF THE SHIP", emblem, 172);
-
-  for (let chip = 0; chip < 9; chip += 1) {
-    const x = random(0, 512);
-    const y = chance() < 0.5 ? random(0, 14) : random(20, 196);
-    const radius = random(2, 7);
-    circle(context, x, y, radius + 2, "rgba(120, 62, 22, 0.55)");
-    circle(context, x, y, radius, "#161412");
-  }
-  for (let drip = 0; drip < 4; drip += 1) {
-    const x = random(0, 512);
-    const length = random(30, 110);
-    const stain = context.createLinearGradient(x, 0, x, length);
-    stain.addColorStop(0, "rgba(58, 30, 12, 0.6)");
-    stain.addColorStop(1, "rgba(58, 30, 12, 0)");
-    context.fillStyle = stain;
-    context.fillRect(x, 0, random(3, 8), length);
-  }
-
-  return toTexture(canvas);
 };
 
 export const createDotTexture = () => {

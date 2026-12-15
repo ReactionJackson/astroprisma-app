@@ -48,7 +48,7 @@ const bootScreen = ({ grid, elapsed, operators }) => {
   if (elapsed >= LOAD_START) {
     const width = Math.min(20, cols - 10);
     const filled = Math.round(Math.min(1, (elapsed - LOAD_START) / LOAD_MS) * width);
-    lines.push({ text: "" }, { text: fit("LOADING NAVCOM/OS 4.1", cols) });
+    lines.push({ text: "" }, { text: fit("LOADING PRISMA-TECH/OS 4.1", cols) });
     lines.push({ text: `[${"█".repeat(filled)}${"░".repeat(width - filled)}]` });
   }
 

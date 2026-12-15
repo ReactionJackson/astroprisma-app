@@ -155,7 +155,6 @@ export const createCableMaterials = () => {
       sleeve(jacket, 0x6e5a1c),
       sleeve(jacket, 0x2c3e52),
     ],
-    plug: plain(0x2b2d31, 0.45, 0.4),
     shrink: [plain(0x9a2418, 0.45), plain(0xc89a22, 0.45), plain(0x1f4f8a, 0.45)],
     tape: plain(0x0c0c0d, 0.25),
     tie: plain(0x121214, 0.55),
@@ -268,12 +267,8 @@ const buildPowerStrip = (batch, materials) => {
     batch.add(materials.void, new THREE.BoxGeometry(0.028, 0.002, 0.028).translate(STRIP.x + offset, 0.0345, STRIP.z)),
   );
   batch.add(materials.ledOn, new THREE.BoxGeometry(0.012, 0.007, 0.018).translate(STRIP.x + 0.087, 0.037, STRIP.z));
-  batch.add(materials.cable.plug, new THREE.BoxGeometry(0.026, 0.026, 0.026).translate(STRIP.x - 0.06, 0.047, STRIP.z));
 
-  return {
-    lamp: { position: new THREE.Vector3(STRIP.x - 0.06, 0.06, STRIP.z), direction: UP.clone() },
-    cord: { position: new THREE.Vector3(STRIP.x - 0.1, 0.017, STRIP.z), direction: new THREE.Vector3(-1, 0, 0) },
-  };
+  return { cord: { position: new THREE.Vector3(STRIP.x - 0.1, 0.017, STRIP.z), direction: new THREE.Vector3(-1, 0, 0) } };
 };
 
 const buildGrommet = (batch, materials) => {
@@ -289,17 +284,9 @@ export const buildDeskCables = (materials, ports) => {
   const wall = { position: new THREE.Vector3(-0.68, 0.004, -1.2), direction: new THREE.Vector3(0.4, 0, 0.6).normalize() };
   const [black, , , , plain] = materials.cable.sleeves;
 
-  deskCable(batch, ports.lamp, strip.lamp, 0.0032, plain, 0.012);
   deskCable(batch, strip.cord, wall, 0.0038, plain, 0.02);
   deskCable(batch, ports.comm, grommet, 0.0045, black, 0.03);
-  deskCable(batch, ports.calc, ports.link, 0.0022, materials.cable.sleeves[7], 0.025);
-  [ports.lamp, ports.comm].forEach((end) => strainRelief(batch, end, 0.0035, materials));
-  [ports.calc, ports.link].forEach((end) =>
-    batch.add(
-      materials.cable.plug,
-      aligned(new THREE.BoxGeometry(0.01, 0.014, 0.006), end.position.clone().addScaledVector(end.direction, 0.006), end.direction),
-    ),
-  );
+  strainRelief(batch, ports.comm, 0.0035, materials);
 
   return batch.meshes();
 };

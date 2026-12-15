@@ -71,10 +71,10 @@ const listScreen = ({ grid, view, files, selected, entry }) => {
       hex: numberLabel(file.hex),
       title: fit(file.title || "UNTITLED", titleWidth - (tail ? tail.length + 3 : 0)),
     });
-    const text = inDatabase ? withLeader(row, cols, tail) : fit(row, cols);
+    const text = tail ? withLeader(row, cols, tail) : fit(row, cols);
     body.push({
       text,
-      spans: inDatabase ? [{ from: row.length, to: text.length - tail.length, tone: "dim" }] : undefined,
+      spans: tail ? [{ from: row.length, to: text.length - tail.length, tone: "dim" }] : undefined,
       action: { type: "open", id: file.id },
       inverted: first + offset === selected,
       tone: file.title ? undefined : "dim",

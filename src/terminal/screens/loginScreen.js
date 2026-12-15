@@ -100,14 +100,14 @@ const welcomeBody = ({ grid, view, operator, elapsed, date, now, lastLog }) => {
 };
 
 const loginScreen = (state) => {
-  const { grid, view, operators, operator } = state;
+  const { grid, view, operators } = state;
   const rows = contentRows(grid);
 
   if (view.mode === "welcome") {
     const body = welcomeBody(state);
     const top = Math.max(0, Math.floor((rows - 6) / 2));
     return {
-      ...frame({ grid, title: operator.name, body: [...Array(top).fill({ text: "" }), ...body] }),
+      ...frame({ grid, title: "", body: [...Array(top).fill({ text: "" }), ...body] }),
       items: [],
     };
   }

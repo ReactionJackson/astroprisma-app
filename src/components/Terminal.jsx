@@ -757,8 +757,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return changeCart(action.id, action.step);
       case "delivery":
         setView((current) => ({ ...current, delivery: action.id }));
-        if (action.next) return switchTab(action.next);
-        return playKey("key");
+        playKey("key");
+        if (action.at === undefined || action.at === selected) return undefined;
+        setSelected(action.at);
+        return screen.remarks?.[action.at] && say(screen.remarks[action.at]);
       case "placeOrder":
         return placeOrder(action.value);
       case "order":

@@ -102,7 +102,7 @@ export const frame = ({ grid, title, heading, info = "", status = BLANK, body, k
       footer ?? keyBar(keys, grid.cols),
     ],
     cursor: cursor && { row: cursor.row + HEADER_ROWS, col: cursor.col },
-    scrollbar: scrollbar?.total > scrollbar?.rows ? { col: grid.cols, ...scrollbar, row: scrollbar.top + HEADER_ROWS } : null,
+    scrollbar: scrollbar ? { col: grid.cols, ...scrollbar, row: scrollbar.top + HEADER_ROWS } : null,
   };
 };
 

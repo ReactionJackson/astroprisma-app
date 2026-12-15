@@ -8,6 +8,7 @@ const LINK_UNDERLINE = "rgba(255, 255, 255, 0.55)";
 const BAR = "#b8b8b8";
 const SCROLL_TRACK = 0.06;
 const SCROLL_THUMB = 0.22;
+const SCROLL_GAP = 0.8;
 
 const ARROW = [
   "2",
@@ -167,13 +168,14 @@ const drawLine = (context, layout, line, row, visible) => {
 };
 
 const drawScrollbar = (context, { charWidth, lineHeight, padX, padY, fontSize }, { col, row, rows, first, total }) => {
-  const x = padX + (col + 0.5) * charWidth;
+  const x = padX + (col + SCROLL_GAP) * charWidth;
   const top = padY + row * lineHeight;
   const height = rows * lineHeight;
   const thin = Math.max(1, fontSize * SCROLL_TRACK);
   const thick = Math.max(2, fontSize * SCROLL_THUMB);
-  const size = Math.max(lineHeight * 0.75, (height * rows) / total);
-  const offset = ((height - size) * Math.min(first, total - rows)) / (total - rows);
+  const scrolls = total > rows;
+  const size = scrolls ? Math.max(lineHeight * 0.75, (height * rows) / total) : height;
+  const offset = scrolls ? ((height - size) * Math.min(first, total - rows)) / (total - rows) : 0;
 
   context.fillStyle = TONES.dim;
   context.fillRect(x - thin / 2, top, thin, height);

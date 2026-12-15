@@ -1,4 +1,4 @@
-import { formatDate, formatTime } from "../calendar";
+import { formatTime } from "../calendar";
 import { boxed, contentRows, firstVisible, fit, frame, rule, spread, tabRow } from "../layout";
 import { martyStrip, sideWidth, withMarty } from "../marty";
 import { DELIVERIES, cartLines, countOf, countdown, deliveryById, feeLabel, hourlyStock, itemById, itemsLabel, linesOf, parcelState, restockAt, subtotalOf, waitLabel } from "../shop";
@@ -21,17 +21,19 @@ const VIEW_KEY = { key: "←→", label: "VIEW", action: { type: "none" } };
 const TAB_KEY = { key: "TAB", label: "VIEW", action: { type: "none" } };
 const QTY_KEY = { key: "←→", label: "QTY", action: { type: "none" } };
 const QTY_WIDTH = 7;
+const OPT_WIDTH = 5;
 const ORDER_WIDTH = 10;
 const NONE = { type: "none" };
 const DEFAULT_DELIVERY = "standard";
 const DELIVERY_REMARKS = { express: "express", cargo: "cargo" };
-const RECEIPT_FIXED_ROWS = 7;
+const RECEIPT_FIXED_ROWS = 3;
 const ORDER_ID_WIDTH = 8;
 const ORDER_REMARKS = { arrived: "ordersArrived", delayed: "delayed", flight: "waiting", collected: "delivered", lost: "lost" };
+const stockLabels = (width) => spread(`${"QTY".padEnd(QTY_WIDTH)}NAME`, "COST", width);
 const LABELS = {
-  items: (width) => spread(`${"QTY".padEnd(QTY_WIDTH)}NAME`, "COST", width),
-  delivery: (width) => spread(`${"".padEnd(QTY_WIDTH)}${"SERVICE".padEnd(9)}${"WAIT".padEnd(7)}ETA`, "FEE", width),
-  checkout: (width) => spread(`${"QTY".padEnd(QTY_WIDTH)}ITEM`, "COST", width),
+  items: stockLabels,
+  delivery: (width) => spread(`${"OPT".padEnd(OPT_WIDTH)}SERVICE`, "COST", width),
+  checkout: stockLabels,
   orders: (width) => spread(`${"ID".padEnd(ORDER_ID_WIDTH + 2)}${"ORDER".padEnd(ORDER_WIDTH)}COST`, "STATUS", width),
 };
 
@@ -40,10 +42,19 @@ const leader = (left, right, width) => {
   return dots < 2 ? `${fit(left, width - right.length - 1).padEnd(width - right.length - 1)} ${right}` : `${left} ${".".repeat(dots)} ${right}`;
 };
 
-const entry = (label, value, width, tone) => {
+const entry = (label, value, width, tone, labelTone = "dim") => {
   const text = leader(label, value, width);
-  return { text, spans: [{ from: 0, to: text.length - value.length, tone: "dim" }, ...(tone ? [{ from: text.length - value.length, to: text.length, tone }] : [])] };
+  return {
+    text,
+    spans: [
+      { from: 0, to: text.length - value.length, tone: "dim" },
+      ...(labelTone === "dim" ? [] : [{ from: 0, to: label.length, tone: labelTone }]),
+      ...(tone ? [{ from: text.length - value.length, to: text.length, tone }] : []),
+    ],
+  };
 };
+
+const totalRow = (value, width) => entry("TOTAL", String(value), width, "bright", "bright");
 
 const isActive = (state) => RANK[state] < 2;
 
@@ -95,10 +106,10 @@ const stockRows = (now, cart) =>
     };
   });
 
-const deliveryRows = (chosen, now) =>
+const deliveryRows = (chosen) =>
   DELIVERIES.map((option) => ({
     line: (width) => ({
-      text: `${(option.id === chosen ? "(*)" : "( )").padEnd(QTY_WIDTH)}${leader(`${option.label.padEnd(9)}${waitLabel(option.wait).padEnd(7)}ETA ${formatTime(now + option.wait)}`, feeLabel(option.fee), width - QTY_WIDTH)}`,
+      text: `${(option.id === chosen ? "(*)" : "( )").padEnd(OPT_WIDTH)}${leader(`${option.label} (${waitLabel(option.wait)})`, feeLabel(option.fee), width - OPT_WIDTH)}`,
     }),
     action: { type: "delivery", id: option.id },
     remark: DELIVERY_REMARKS[option.id],
@@ -107,8 +118,8 @@ const deliveryRows = (chosen, now) =>
 const checkoutLines = ({ lines, chosen, width, space, change }) => {
   const delivery = deliveryById(chosen);
   const totals = [
-    { ...entry(`${delivery.label} DELIVERY`, delivery.fee ? String(delivery.fee) : "FREE", width), action: change },
-    entry("TOTAL", String(subtotalOf(lines) + delivery.fee), width, "bright"),
+    { ...entry(`${delivery.label} DELIVERY`, feeLabel(delivery.fee), width), action: change },
+    totalRow(subtotalOf(lines) + delivery.fee, width),
   ].slice(-space);
   const room = space - totals.length;
   const shown = lines.length > room ? lines.slice(0, Math.max(0, room - 1)) : lines;
@@ -144,15 +155,16 @@ const orderRows = (orders, now) =>
 
 const shopScreen = ({ grid, view, selected, orders, cart, now, remark }) => {
   const { cols } = grid;
-  const width = sideWidth(cols);
-  const strip = width < cols ? [] : martyStrip({ cols, remark, now });
+  const side = sideWidth(cols) < cols;
+  const width = side ? sideWidth(cols) - 1 : cols;
+  const strip = side ? [] : martyStrip({ cols, remark, now });
   const basket = cartLines(cart, now);
   const count = countOf(basket);
   const tab = CART_TABS.includes(view.tab) && !count ? "items" : (view.tab ?? "items");
   const delivery = view.delivery ?? DEFAULT_DELIVERY;
   const goTo = (id) => ({ type: "shopTab", tab: id, at: id === "delivery" ? DELIVERIES.findIndex((option) => option.id === delivery) : 0 });
   const pay = { type: "placeOrder", value: delivery };
-  const rows = tab === "items" ? stockRows(now, cart) : tab === "delivery" ? deliveryRows(delivery, now) : tab === "orders" ? orderRows(orders, now) : [];
+  const rows = tab === "items" ? stockRows(now, cart) : tab === "delivery" ? deliveryRows(delivery) : tab === "orders" ? orderRows(orders, now) : [];
   const height = contentRows(grid, false) - 1 - strip.length;
   const drops = ["blank", "rule"].slice(0, Math.max(0, 5 - height));
   const space = Math.max(1, height - 4 + drops.length);
@@ -165,6 +177,10 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark }) => {
   const index = enabled.findIndex(({ id }) => id === tab);
   const turn = (step) => goTo(enabled[(index + step + enabled.length) % enabled.length].id);
   const turns = { ArrowLeft: turn(-1), ArrowRight: turn(1), Tab: turn(1) };
+  const pick = (step) => {
+    const at = Math.min(Math.max(0, selected + step), DELIVERIES.length - 1);
+    return { type: "delivery", id: DELIVERIES[at].id, at };
+  };
   const next = { items: { label: "DELIVERY", action: goTo("delivery") }, delivery: { label: "CHECKOUT", action: goTo("checkout") }, checkout: { label: "PAY", action: pay } }[tab];
   const enterKey = { key: "↵", label: next?.label ?? "OPEN", action: { type: "enter" } };
   const tabs = (cols) => shopTabs({ tab, orders, count, now, cols, goTo });
@@ -184,20 +200,20 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark }) => {
       grid,
       gap: false,
       title: "ASTRO-MART",
-      body: width < cols ? withMarty({ lines: [tabs(width), labels, ...column], cols, rows: height + 1, remark, now }) : [...strip, tabs(cols), labels, ...column],
+      body: side ? withMarty({ lines: [tabs(sideWidth(cols)), labels, ...column], cols, rows: height + 1, remark, now }) : [...strip, tabs(cols), labels, ...column],
       keys: {
         items: [TAB_KEY, KEYS.select, QTY_KEY, enterKey, KEYS.back],
         delivery: [VIEW_KEY, KEYS.select, enterKey, KEYS.back],
         checkout: [VIEW_KEY, enterKey, KEYS.back],
         orders: [VIEW_KEY, KEYS.select, enterKey, KEYS.back],
       }[tab],
-      scrollbar: { top: strip.length + 2, rows: space, first, total: rows.length, col: width },
+      scrollbar: tab === "orders" ? { top: strip.length + 2, rows: space, first, total: rows.length, col: width } : null,
     }),
     items: rows.map(({ action }) => action),
     remarks: rows.map(({ remark: line }) => line ?? null),
     shortcuts: {
       items: { ...rows[selected]?.shortcuts, Tab: turn(1), Enter: count ? goTo("delivery") : NONE },
-      delivery: { ...turns, Enter: { type: "delivery", id: DELIVERIES[selected]?.id ?? delivery, next: "checkout" } },
+      delivery: { ...turns, ArrowUp: pick(-1), ArrowDown: pick(1), Enter: goTo("checkout") },
       checkout: { ...turns, Enter: pay },
       orders: turns,
     }[tab],
@@ -213,18 +229,10 @@ const receiptRows = (order, now, inner, room) => {
   const bought = itemRows.length + RECEIPT_FIXED_ROWS <= room ? itemRows : [entry(itemsLabel(countOf(lines)), String(order.price), inner)];
 
   return [
-    entry("ORDER", order.number, inner),
-    entry(order.date ? formatDate(order.date, true) : "TIME", formatTime(order.orderedAt), inner),
-    { text: "" },
     ...bought,
     entry(`${delivery.label} DELIVERY`, order.total > order.price ? String(order.total - order.price) : "FREE", inner),
-    entry("TOTAL", String(order.total), inner, "bright"),
-    { text: "" },
-    { text: "SERUM PAYMENT SUCCESSFUL!", tone: "bright" },
-    { text: "" },
+    totalRow(order.total, inner),
     entry("STATUS", status, inner, state === "arrived" ? "bright" : undefined),
-    entry("ETA", formatTime(state === "delayed" ? order.arrivesAt : order.promisedAt), inner),
-    { text: "" },
     { text: barcode(order, inner), tone: "dim" },
     { text: "NO REFUNDS. NO REGRETS.", tone: "dim" },
   ];
@@ -259,7 +267,7 @@ export const orderScreen = ({ grid, view, orders, now, remark }) => {
   const strip = side ? [] : martyStrip({ cols, remark, now });
   const room = contentRows(grid, false) - 2 - strip.length;
   const content = order.collectedAt ? noteRows(order, width - 4) : receiptRows(order, now, width - 4, room);
-  const box = boxed({ title: order.collectedAt ? "DELIVERY NOTE" : "RECEIPT", rows: fitRows(content, room), width, cols: side ? width : cols });
+  const box = boxed({ title: order.collectedAt ? "DELIVERY NOTE" : `RECEIPT ${order.number}`, rows: fitRows(content, room), width, cols: side ? width : cols });
 
   return {
     ...frame({

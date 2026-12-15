@@ -100,9 +100,9 @@ const adjust = (lines, itemId, step) => {
   return next.filter(({ qty }) => qty > 0);
 };
 
-export const feeLabel = (fee) => (fee ? `+${fee}` : "FREE");
+export const feeLabel = (fee) => (fee ? String(fee) : "FREE");
 
-export const waitLabel = (milliseconds) => `${Math.round(milliseconds / MINUTE)} MIN`;
+export const waitLabel = (milliseconds) => `${Math.round(milliseconds / MINUTE)}MIN`;
 
 export const countdown = (milliseconds) => {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));

@@ -15,7 +15,10 @@ const BRAND = "P R I S M A - T E C H   S Y S T E M S";
 const SHORT_BRAND = "PRISMA-TECH SYSTEMS";
 const FORM = [
   { label: "NAME", hint: "REQUIRED." },
+  { label: "ORIGIN", hint: "OPTIONAL." },
+  { label: "ROLE", hint: "OPTIONAL." },
   { label: "VESSEL", hint: "OPTIONAL." },
+  { label: "CLASS", hint: "OPTIONAL." },
   { label: "SYSTEM", hint: "OPTIONAL." },
 ];
 export const WELCOME_MS = { created: 3200, returning: 1700 };

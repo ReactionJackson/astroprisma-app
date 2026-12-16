@@ -14,10 +14,13 @@ const filesKey = (id) => `navcom:files:${id}`;
 
 const ordersKey = (id) => `navcom:orders:${id}`;
 
-const newOperator = ({ name, vessel = "", system = "" }) => ({
+const newOperator = ({ name, origin = "", role = "", vessel = "", class: shipClass = "", system = "" }) => ({
   id: createId(),
   name,
+  origin,
+  role,
   vessel,
+  class: shipClass,
   system,
   epoch: randomEpoch(),
   createdAt: Date.now(),

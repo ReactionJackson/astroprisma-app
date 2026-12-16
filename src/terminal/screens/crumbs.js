@@ -4,7 +4,7 @@ import { sortOrders } from "./shopScreen";
 
 // Constants:
 const HOME = { label: "HOME", view: { name: "home" } };
-const PAGES = { chart: "NAV CHART", system: "SETTINGS", shop: "ASTRO-MART", find: "FIND" };
+const PAGES = { chart: "STAR MAP", system: "SETTINGS", decor: "DECORATIONS", shop: "ASTRO-MART", find: "FIND" };
 const DIVIDER = " ▶ ";
 
 const folderOf = (kind) => (DATABASE_KINDS.includes(kind) ? "DATABASE" : KINDS[kind].folder);

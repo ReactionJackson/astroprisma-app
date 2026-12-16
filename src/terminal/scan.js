@@ -5,8 +5,6 @@ import place from "./scans/place";
 const RESCAN_TRIES = 8;
 const SCANS = { contact, place };
 
-const dependentsOf = ({ outcomes, roots }) => Object.keys(outcomes).filter((fact) => !roots.includes(fact));
-
 const fits = (scan, fact, value, file) => scan.outcomes[fact](file).includes(value);
 
 const fromTables = (scan, fact, value) => scan.everyone.some((file) => fits(scan, fact, value, file));
@@ -26,7 +24,7 @@ export const settle = (file) => {
   const settled = { ...file };
   const changes = {};
 
-  dependentsOf(scan).forEach((fact) => {
+  Object.keys(scan.outcomes).forEach((fact) => {
     const value = settled[fact];
     if (!value || fits(scan, fact, value, settled) || !fromTables(scan, fact, value)) return;
     settled[fact] = scan.rolls[fact](settled);
@@ -36,8 +34,10 @@ export const settle = (file) => {
 };
 
 export const rescan = (file, fact) => {
+  const { rerolls, rolls } = SCANS[file.kind];
+  const roll = rerolls?.[fact] ?? rolls[fact];
   let value = file[fact];
-  for (let tries = 0; tries < RESCAN_TRIES && value === file[fact]; tries += 1) value = SCANS[file.kind].rolls[fact](file);
+  for (let tries = 0; tries < RESCAN_TRIES && value === file[fact]; tries += 1) value = roll(file);
   return { [fact]: value, ...(settles(file.kind, fact) ? settle({ ...file, [fact]: value }) : {}) };
 };
 

@@ -3,6 +3,7 @@ import { fit, keyBar, pad, spread } from "../layout";
 import bootScreen from "./bootScreen";
 import chartScreen from "./chartScreen";
 import crumbLine from "./crumbs";
+import decorScreen from "./decorScreen";
 import KINDS from "../kinds";
 import docScreen from "./docScreen";
 import findScreen from "./findScreen";
@@ -26,6 +27,7 @@ const SCREENS = {
   find: findScreen,
   chart: chartScreen,
   system: systemScreen,
+  decor: decorScreen,
   shop: shopScreen,
   order: orderScreen,
 };

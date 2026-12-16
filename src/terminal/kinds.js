@@ -1,6 +1,7 @@
 import { LAST_HEX } from "./hexes";
 import { longestRoll } from "./scan";
 
+const LEFT_MIN = 25;
 const RECORD_FIELDS = ["hex", "title"];
 const RECORD_FACTS = [["title", "hex"]];
 const CONTACT_FACTS = [
@@ -10,13 +11,13 @@ const CONTACT_FACTS = [
   ["voice", "hex"],
 ];
 const PLACE_FACTS = [
-  ["title", "air"],
-  ["type", "gravity"],
-  ["sky", "faction"],
-  ["temp", "hex"],
+  ["title", "temperature"],
+  ["type", "climate"],
+  ["moon1", "faction"],
+  ["moon2", "hex"],
 ];
 
-const leftLimit = (kind, facts) => longestRoll(kind, facts.map(([fact]) => fact));
+const leftLimit = (kind, facts) => Math.max(LEFT_MIN, longestRoll(kind, facts.map(([fact]) => fact)));
 
 const KINDS = {
   log: {
@@ -25,6 +26,17 @@ const KINDS = {
     noun: "ENTRY",
     plural: "ENTRIES",
     fields: ["cycle", "title"],
+  },
+  place: {
+    folder: "PLACES",
+    label: "PLACE",
+    noun: "FILE",
+    plural: "FILES",
+    key: "P",
+    fields: RECORD_FIELDS,
+    facts: PLACE_FACTS,
+    labels: { faction: "CONTROL" },
+    limit: leftLimit("place", PLACE_FACTS),
   },
   contact: {
     folder: "CONTACTS",
@@ -37,16 +49,6 @@ const KINDS = {
     labels: { hex: "DISCOVERED" },
     headings: { tag: "MET" },
     limit: leftLimit("contact", CONTACT_FACTS),
-  },
-  place: {
-    folder: "PLACES",
-    label: "PLACE",
-    noun: "FILE",
-    plural: "FILES",
-    key: "P",
-    fields: RECORD_FIELDS,
-    facts: PLACE_FACTS,
-    limit: leftLimit("place", PLACE_FACTS),
   },
   relic: {
     folder: "RELICS",
@@ -85,10 +87,10 @@ const FACT_LABELS = {
   vocation: "VOCATION",
   faction: "FACTION",
   type: "TYPE",
-  sky: "SKY",
-  temp: "TEMP",
-  air: "AIR",
-  gravity: "GRAVITY",
+  moon1: "MOON1",
+  moon2: "MOON2",
+  temperature: "TEMPERATURE",
+  climate: "WEATHER",
 };
 
 const TITLE_MAX_LENGTH = 80;
@@ -113,7 +115,7 @@ export const validNumber = (field, value) =>
 
 export const FILING_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].key);
 
-export const DATABASE_KINDS = Object.keys(KINDS).filter((kind) => KINDS[kind].facts);
+export const DATABASE_KINDS = Object.keys(KINDS).filter((kind) => kind !== "log");
 
 export const countLabel = (kind, count) => `${count} ${count === 1 ? KINDS[kind].noun : KINDS[kind].plural}`;
 

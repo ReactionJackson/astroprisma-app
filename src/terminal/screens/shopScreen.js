@@ -89,7 +89,7 @@ const shopTabs = ({ tab, orders, count, now, cols, goTo }) => {
 };
 
 const stockRows = (now, cart) =>
-  hourlyStock(now).map((item) => {
+  hourlyStock(now).map((item, at) => {
     const less = { type: "cart", id: item.id, step: -1 };
     const more = { type: "cart", id: item.id, step: 1 };
     return {
@@ -100,7 +100,7 @@ const stockRows = (now, cart) =>
           { from: 4, to: 5, action: more },
         ],
       }),
-      action: more,
+      action: { type: "select", id: item.id, at },
       shortcuts: { ArrowLeft: less, ArrowRight: more },
       remark: { text: item.pitch, mood: "happy" },
     };

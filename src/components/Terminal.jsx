@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { lineColumn, spanAt } from "../crt/drawText";
-import { nextDecor } from "../terminal/decor";
+import { placeDecor } from "../terminal/decor";
 import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange } from "../terminal/editText";
 import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, capNumber, limitOf, validNumber } from "../terminal/kinds";
 import { editAt, editsOf, fit } from "../terminal/layout";
@@ -39,15 +39,16 @@ const FILED_NAME_MIN_LENGTH = 3;
 const FILED_NAME_MAX_LENGTH = 40;
 const FILED_NAME_MAX_WORDS = 5;
 const OFF = { name: "off" };
-const FORM_FIELDS = ["name", "vessel", "system"];
-const SETTING_LABELS = { name: "OPERATOR", vessel: "VESSEL", system: "SYSTEM" };
+const FORM_FIELDS = ["name", "origin", "role", "vessel", "class", "system"];
+const SETTING_LABELS = { name: "OPERATOR", origin: "ORIGIN", role: "ROLE", vessel: "VESSEL", class: "CLASS", system: "SYSTEM" };
 const BLANK_ENTRY = { cycle: "", hex: "", title: "", field: null };
 const NATIVE_INPUT = window.matchMedia("(pointer: coarse)").matches;
 
 const applySelection = (input, { start, end, backward }) =>
   input.setSelectionRange(start, end, backward ? "backward" : "forward");
 
-const sameAction = (a, b) => a?.type === b?.type && a?.id === b?.id && a?.index === b?.index && a?.view?.name === b?.view?.name && a?.view?.kind === b?.view?.kind;
+const sameAction = (a, b) =>
+  a?.type === b?.type && a?.id === b?.id && a?.slot === b?.slot && a?.index === b?.index && a?.view?.name === b?.view?.name && a?.view?.kind === b?.view?.kind;
 
 const soundFor = (key) => ({ Backspace: "back", Delete: "back", Enter: "enter", " ": "space" })[key] ?? "key";
 
@@ -331,22 +332,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const leaveDoc = () => {
     settleFacts();
-    if (file.body.trim()) {
-      goBack();
-      return;
-    }
-    const { noun } = KINDS[file.kind];
-    ask({
-      type: "popup",
-      title: `DELETE ${noun}`,
-      text: `THIS ${noun} HAS NO TEXT.`,
-      options: [
-        { label: "CANCEL", value: false },
-        { label: "DELETE", value: true },
-      ],
-      choice: 0,
-      onYes: { type: "deleteDoc", id: file.id },
-    });
+    goBack();
   };
 
   const logIn = (id) => {
@@ -458,12 +444,11 @@ const Terminal = ({ powered, sounds, navcom }) => {
     focusInput();
   };
 
-  const askErase = () => {
-    const target = screen.files?.[selected];
+  const askErase = (target = screen.files?.[selected], onYes = "deleteFile") => {
     if (!target) return;
 
     const name = target.kind === "log" ? `CYC ${numberValue(target.cycle, "cycle")}` : target.title;
-    ask({ type: "confirm", text: `ERASE ${fit(name || "UNTITLED", 24)}?`, onYes: { type: "deleteFile", id: target.id } });
+    ask({ type: "confirm", text: `ERASE ${fit(name || "UNTITLED", 24)}?`, onYes: { type: onYes, id: target.id } });
   };
 
   const askOperatorErase = (target) =>
@@ -677,7 +662,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     let value = isBody ? raw : raw.replace(/\n/g, " ");
     if (!isBody && !isNumber) value = value.toUpperCase().slice(0, maxLength);
     if (isNumber) value = capNumber(view.field, value.replace(/\D/g, "").slice(0, maxLength));
-    if (value === fieldText && key.length === 1) return;
+    if (value === fieldText && raw !== fieldText && key.length === 1) return;
 
     if (value !== fieldText) {
       playKey(soundFor(key));
@@ -768,6 +753,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return rescanField();
       case "cart":
         return changeCart(action.id, action.step);
+      case "select":
+        return selectItem(action.at);
       case "delivery":
         setView((current) => ({ ...current, delivery: action.id }));
         playKey("key");
@@ -784,7 +771,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return askSetting(action.field);
       case "decor":
         playKey("key");
-        return navcom.updateDecor({ [action.slot]: nextDecor(navcom.decor, action.slot) });
+        return navcom.updateDecor(placeDecor(navcom.decor, action.slot, action.id));
       case "eraseOperator":
         return askOperatorErase(operator);
       case "field":
@@ -797,6 +784,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return pressEnter();
       case "erase":
         return view.name === "login" ? operators[selected] && askOperatorErase(operators[selected]) : askErase();
+      case "eraseDoc":
+        return file && askErase(file, "deleteDoc");
       case "fileName":
         return askFileName();
       case "nextField":
@@ -818,13 +807,15 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setDraft(picked.replace(/\s+/g, " ").trim().slice(0, DIALOG_MAX_LENGTH).toUpperCase());
   };
 
-  const moveSelection = (event, step) => {
-    const next = Math.min(Math.max(0, selected + step), Math.max(0, items.length - 1));
-
-    event.preventDefault();
+  const selectItem = (next) => {
     playKey("key");
     setSelected(next);
     if (next !== selected && screen.remarks?.[next]) say(screen.remarks[next]);
+  };
+
+  const moveSelection = (event, step) => {
+    event.preventDefault();
+    selectItem(Math.min(Math.max(0, selected + step), Math.max(0, items.length - 1)));
   };
 
   const moveLine = (event) => {
@@ -929,7 +920,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       run(screen.shortcuts[key]);
     } else if (screen.moves && key in screen.moves) {
       event.preventDefault();
-      if (!screen.moves[key]) return;
+      if (screen.moves[key] === undefined) return;
       playKey("key");
       setSelected(screen.moves[key]);
     } else if (key === "ArrowDown" || key === "ArrowUp") {
@@ -1016,6 +1007,11 @@ const Terminal = ({ powered, sounds, navcom }) => {
     if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "s") {
       event.preventDefault();
       if (file) rescanField();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && key.toLowerCase() === "d") {
+      event.preventDefault();
+      run({ type: "eraseDoc" });
       return;
     }
     if (view.name === "login" && view.mode === "new") handleFormKey(event);

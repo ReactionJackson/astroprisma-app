@@ -14,7 +14,7 @@ export const spread = (left, right, width) => {
 };
 
 export const rule = (width, label = "") =>
-  label ? `── ${label} ${"─".repeat(Math.max(0, width - label.length - 4))}` : "─".repeat(width);
+  label ? `─ ${label} ${"─".repeat(Math.max(0, width - label.length - 3))}` : "─".repeat(width);
 
 export const firstVisible = (index, count, size) =>
   Math.max(0, Math.min(index - Math.floor(size / 2), count - size));

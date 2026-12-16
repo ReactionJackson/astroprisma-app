@@ -1,11 +1,11 @@
 import HEXES, { CHART_ROWS, hexPosition, placesAt, toHex } from "../hexes";
 import { HEADER_ROWS, contentRows, firstVisible, fit, frame, pad, rule } from "../layout";
-import wrapText from "../wrapText";
 import KEYS from "./keys";
 
 // Constants:
 const MIN_LEGEND_WIDTH = 16;
 const LABEL_WIDTH = 4;
+const SHIP_LABEL_WIDTH = 5;
 const ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
 const MOVE_KEY = { key: "↑↓←→", label: "MOVE", action: { type: "none" } };
 const KEY_ROWS = [
@@ -81,19 +81,14 @@ const withLabel = (line, hex, places, stride, width) => {
   };
 };
 
-const shipRows = ({ vessel, shipHex }, width) => {
-  const name = vessel || "SHIP";
-  if (!shipHex) return wrapText(`${name} POSITION UNKNOWN.`, width).map(({ text }) => ({ text }));
-
-  const hex = `HEX ${two(shipHex)}`;
-  const lines = wrapText(`${name} IS DOCKED AT ${hex}.`, width);
-  const last = lines.at(-1).text;
-  const from = last.lastIndexOf(hex);
-  return lines.map(({ text }, index) => ({
-    text,
-    spans: index === lines.length - 1 && from >= 0 ? [{ from, to: from + hex.length, tone: "bright", action: { type: "hex", id: shipHex } }] : [],
-  }));
-};
+const shipRows = ({ vessel, shipHex }, width) =>
+  [
+    ["NAME", vessel],
+    ["DOCK", shipHex && `HEX ${two(shipHex)}`, shipHex && { tone: "bright", action: { type: "hex", id: shipHex } }],
+  ].map(([label, value, link]) => {
+    const text = fit(`${label.padEnd(SHIP_LABEL_WIDTH)}${value || "UNKNOWN"}`, width);
+    return { text, spans: [{ from: 0, to: label.length, tone: "dim" }, ...(link ? [{ from: SHIP_LABEL_WIDTH, to: text.length, ...link }] : [])] };
+  });
 
 const legendRows = ({ operator, places, cursor, width }) => {
   const rows = [

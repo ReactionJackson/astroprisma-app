@@ -73,10 +73,9 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate, scro
   const highlight = (line, lineField) =>
     hasSelection && lineField === field ? highlightFor(line, selection) : undefined;
   const meta = metaLine({ file, files, field, cols });
-  const body = [meta.line];
+  const body = [];
   const titleLines = wrapText(file.title || (field === "title" ? "" : "UNTITLED"), cols);
   const titleLinks = linker(file.title, file.id);
-  const titleRow = body.length;
 
   titleLines.forEach((line) => {
     body.push({
@@ -88,7 +87,8 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate, scro
       edit: { field: "title", start: line.start, length: line.text.length },
     });
   });
-  body.push({ text: "" });
+  const metaRow = body.length;
+  body.push(meta.line, { text: "" });
 
   const bodyRow = body.length;
   const bodyLines = wrapText(file.body, cols);
@@ -109,16 +109,16 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate, scro
 
   const titleCaret = locateCaret(titleLines, caret);
   const cursor = NUMBER_FIELDS.includes(field)
-    ? { row: 0, col: meta.fieldStarts[field] + Math.min(caret, NUMBERS[field].length) }
+    ? { row: metaRow, col: meta.fieldStarts[field] + Math.min(caret, NUMBERS[field].length) }
     : field === "title"
-      ? { row: titleRow + titleCaret.line, col: titleCaret.col }
+      ? { row: titleCaret.line, col: titleCaret.col }
       : shown(bodyCaret.line, first, space) && { row: bodyRow + bodyCaret.line - first, col: bodyCaret.col };
 
   return {
     ...frame({
       grid,
       body,
-      keys: [KEYS.back, candidate ? FILE_KEY : FILE_HINT, KEYS.find, KEYS.field],
+      keys: [KEYS.back, candidate ? FILE_KEY : FILE_HINT, KEYS.find, KEYS.field, KEYS.eraseDoc],
       cursor: hasSelection ? null : cursor,
       scrollbar: { top: bodyRow, rows: space, first, total: bodyLines.length },
     }),

@@ -1,13 +1,12 @@
 import { placesAt } from "../hexes";
 import KINDS, { HEX_TAG, factLabel, NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
-import { HEADER_ROWS, contentRows, fit, frame, rule, scrolledFirst, shown } from "../layout";
+import { HEADER_ROWS, contentRows, frame, rule, scrolledFirst, shown } from "../layout";
 import { canScan } from "../scan";
 import wrapText, { locateCaret } from "../wrapText";
 import { FILE_HINT, FILE_KEY, highlightFor, linkSpans } from "./docScreen";
 import KEYS from "./keys";
 
 // Constants:
-const TWO_COLUMN_MIN = 48;
 const COLUMN_GAP = 2;
 const RIGHT_MIN = 12;
 const SCAN_KEY = { key: "^S", label: "RESCAN", action: { type: "rescan" } };
@@ -20,11 +19,10 @@ const slotRows = (kind, cols) => {
   const { facts: rows, limit } = KINDS[kind];
   const leftLabel = labelWidthOf(kind, rows.map(([fact]) => fact));
   const rightLabel = labelWidthOf(kind, rows.map(([, fact]) => fact).filter(Boolean));
-  const half = Math.floor((cols - COLUMN_GAP) / 2);
-  const left = Math.max(limit ? leftLabel + limit : 0, half);
+  const left = Math.floor((cols - COLUMN_GAP) / 2);
   const right = left + COLUMN_GAP;
 
-  if (cols < TWO_COLUMN_MIN || cols - right < rightLabel + RIGHT_MIN) {
+  if (left < leftLabel + (limit ?? 0) || cols - right < rightLabel + RIGHT_MIN) {
     const labelWidth = labelWidthOf(kind, rows.flat());
     return rows.flat().map((fact) => [{ fact, column: 0, col: 0, width: cols, labelWidth, region: [0, Infinity] }]);
   }
@@ -35,21 +33,19 @@ const slotRows = (kind, cols) => {
   ]);
 };
 
-const numberLines = ({ file, files, fact, focused, width, labelWidth, caret }) => {
+const numberLines = ({ file, files, fact, focused, labelWidth, caret }) => {
   const { length } = NUMBERS[fact];
   const [place] = fact === "hex" && file.kind !== "place" && !focused ? placesAt(files, file.hex) : [];
-  const name = place ? fit(place.title || "UNTITLED", width - labelWidth - HEX_TAG.length - length - 1) : "";
-  const from = labelWidth + (name ? name.length + 1 : 0) + HEX_TAG.length;
+  const from = labelWidth + HEX_TAG.length;
   const digits = focused ? String(file[fact] ?? "").padEnd(length) : numberLabel(file[fact], fact);
-  const action = { type: "open", id: place?.id, link: true };
 
   return {
     lines: [
       {
-        text: `${factLabel(file.kind, fact).padEnd(labelWidth)}${name ? `${name} ` : ""}${HEX_TAG}${digits}`,
+        text: `${factLabel(file.kind, fact).padEnd(labelWidth)}${HEX_TAG}${digits}`,
         spans: [
           { from: 0, to: labelWidth, tone: "dim" },
-          ...(name ? [{ from: labelWidth, to: labelWidth + name.length, tone: "link", action }] : []),
+          ...(place ? [{ from: labelWidth, to: from + digits.length, tone: "link", action: { type: "open", id: place.id, link: true } }] : []),
         ],
         edit: { field: fact, start: 0, length, from },
       },
@@ -161,7 +157,7 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate, s
     ...frame({
       grid,
       body,
-      keys: [KEYS.back, candidate ? FILE_KEY : canScan(file.kind, field) ? SCAN_KEY : FILE_HINT, KEYS.find, KEYS.field],
+      keys: [KEYS.back, candidate ? FILE_KEY : canScan(file.kind, field) ? SCAN_KEY : FILE_HINT, KEYS.find, KEYS.field, KEYS.eraseDoc],
       cursor: hasSelection ? null : cursor,
       scrollbar: { top: bodyTop, rows: space, first, total: bodyLines.length },
     }),

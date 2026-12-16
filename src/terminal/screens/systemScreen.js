@@ -1,5 +1,4 @@
 import { formatDate, formatTime } from "../calendar";
-import { DECOR_SLOTS, decorName } from "../decor";
 import { acrossColumns, fit, frame, menuColumns, menuRow, rule } from "../layout";
 import KEYS from "./keys";
 
@@ -8,17 +7,21 @@ const LEADER = 12;
 const STORAGE_KB = 4096;
 const GROUPS = [
   {
-    title: "OPERATOR",
+    title: "USER",
     options: [
       { label: "RENAME OPERATOR", action: { type: "ask", field: "name" } },
-      { label: "RENAME VESSEL", action: { type: "ask", field: "vessel" } },
-      { label: "NAME STAR SYSTEM", action: { type: "ask", field: "system" } },
+      { label: "SET ORIGIN", action: { type: "ask", field: "origin" } },
+      { label: "SET ROLE", action: { type: "ask", field: "role" } },
       { label: "ERASE THIS OPERATOR", action: { type: "eraseOperator" }, tone: "dim" },
     ],
   },
   {
-    title: "DECOR",
-    options: Object.entries(DECOR_SLOTS).map(([slot, { label }]) => ({ label, action: { type: "decor", slot } })),
+    title: "SHIP",
+    options: [
+      { label: "RENAME VESSEL", action: { type: "ask", field: "vessel" } },
+      { label: "SET CLASS", action: { type: "ask", field: "class" } },
+      { label: "NAME STAR SYSTEM", action: { type: "ask", field: "system" } },
+    ],
   },
 ];
 const OPTIONS = GROUPS.flatMap(({ options }) => options);
@@ -27,19 +30,13 @@ const two = (value) => String(value).padStart(2, "0");
 
 const leader = (label, value) => `${label} ${".".repeat(LEADER - label.length)} ${value}`;
 
-const optionGroups = (decor) =>
-  GROUPS.map(({ title, options }, group) => {
-    const start = GROUPS.slice(0, group).reduce((total, earlier) => total + earlier.options.length, 0);
-    return {
-      title,
-      items: options.map((option, offset) => ({
-        ...option,
-        index: start + offset,
-        digit: String(start + offset + 1),
-        count: option.action.type === "decor" ? decorName(decor, option.action.slot) : undefined,
-      })),
-    };
-  });
+const OPTION_GROUPS = GROUPS.map(({ title, options }, group) => {
+  const start = GROUPS.slice(0, group).reduce((total, earlier) => total + earlier.options.length, 0);
+  return {
+    title,
+    items: options.map((option, offset) => ({ ...option, index: start + offset, digit: String(start + offset + 1) })),
+  };
+});
 
 const optionLines = (groups, selected, cols) => {
   const { columns, width } = menuColumns(cols);
@@ -62,25 +59,22 @@ const clock = (milliseconds) => {
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 };
 
-const systemScreen = ({ grid, operator, operators, decor, date, now, uptime, storage, selected }) => {
+const systemScreen = ({ grid, date, now, uptime, storage, selected }) => {
   const { cols } = grid;
   const narrow = cols < 48;
-  const position = operators.findIndex(({ id }) => id === operator.id) + 1;
   const facts = [
     ["MACHINE", narrow ? "PRISMA-TECH NT-64" : "PRISMA-TECH NT-64 NAVCOM"],
     ["FIRMWARE", "PRISMA-TECH/OS 4.1 REV C"],
     ["STORAGE", `${(storage / 1024).toFixed(1)}K OF ${STORAGE_KB}K`],
     ["SHIP DATE", `${formatDate(date, narrow)} ${formatTime(now)}`],
     ["UPTIME", clock(uptime)],
-    ["OPERATOR", `${position} OF ${operators.length}`],
   ];
   const body = [
     ...facts.map(([label, value]) => ({
       text: fit(leader(label, value), cols),
       spans: [{ from: 0, to: LEADER + 1, tone: "dim" }],
     })),
-    { text: "" },
-    ...optionLines(optionGroups(decor), selected, cols),
+    ...optionLines(OPTION_GROUPS, selected, cols),
   ];
 
   return {

@@ -26,12 +26,9 @@ const optionIn = (slot, decor) => DECOR_SLOTS[slot].options.find(({ id }) => id 
 
 export const decorName = (decor, slot) => optionIn(slot, decor).name;
 
-export const nextDecor = (decor, slot) => {
-  const { options, other } = DECOR_SLOTS[slot];
-  const taken = other && decor[other];
-  const start = options.indexOf(optionIn(slot, decor));
-  const order = options.map((_, step) => options[(start + step + 1) % options.length]);
-  return order.find(({ id }) => !id || id !== taken).id;
+export const placeDecor = (decor, slot, id) => {
+  const { other } = DECOR_SLOTS[slot];
+  return { [slot]: id, ...(other && id && decor[other] === id && { [other]: "" }) };
 };
 
 export const cabinDecor = (decor) => ({

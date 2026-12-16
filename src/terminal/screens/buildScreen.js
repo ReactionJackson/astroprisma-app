@@ -116,7 +116,7 @@ const footerFor = ({ dialog, flash, notice, now, grid }) => {
   if (dialog?.type === "choose") {
     return { line: choices(dialog.text, [...dialog.options, { key: "ESC", label: "", value: null }], grid.cols) };
   }
-  if (dialog?.type === "popup") return { line: keyBar(popupKeys(dialog), grid.cols) };
+  if (dialog?.type === "popup") return { line: keyBar(popupKeys(dialog), grid.cols, grid.bare) };
   if (flash && flash.until > now) return { line: { text: fit(flash.text, grid.cols), tone: "bright" } };
   if (notice) return { line: { text: fit(notice, grid.cols), tone: "bright" } };
   return null;

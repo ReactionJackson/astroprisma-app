@@ -1,5 +1,5 @@
 import { DECOR_SLOTS, decorName } from "../decor";
-import { frame, pad, rule } from "../layout";
+import { contentRows, firstVisible, frame, pad, rule, scrolledFirst } from "../layout";
 import KEYS from "./keys";
 
 // Constants:
@@ -56,17 +56,21 @@ const movesFrom = (selected) => {
   };
 };
 
-const decorScreen = ({ grid, decor, selected }) => {
+const decorScreen = ({ grid, decor, selected, scroll }) => {
   const { cols } = grid;
   const columns = cols >= COLUMNS_MIN;
 
   if (!columns) {
     const width = cols - 2;
-    const body = COLUMNS.flatMap((column) => [
+    const lines = COLUMNS.flatMap((column) => [
       { text: ` ${rule(width, column.label)}`, tone: "dim" },
       ...column.options.map((_, row) => optionRow([optionCell(column, row, decor, selected)], width)),
     ]);
-    return { ...frame({ grid, body, keys: [KEYS.select, PLACE_KEY, KEYS.back] }), items: ITEMS };
+    const space = contentRows(grid);
+    const target = selected + COLUMNS.findLastIndex(({ start }) => selected >= start) + 1;
+    const first = scrolledFirst(scroll, { auto: firstVisible(target, lines.length, space), target, total: lines.length, space });
+    const scrollbar = lines.length > space ? { top: 0, rows: space, first, total: lines.length } : null;
+    return { ...frame({ grid, body: lines.slice(first, first + space), keys: [KEYS.select, PLACE_KEY, KEYS.back], scrollbar }), items: ITEMS };
   }
 
   const width = Math.floor((cols - 1 - (COLUMNS.length - 1) * 2) / COLUMNS.length);

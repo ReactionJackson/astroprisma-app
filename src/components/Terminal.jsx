@@ -24,6 +24,7 @@ import wrapText, { locateCaret } from "../terminal/wrapText";
 import CrtScreen from "./CrtScreen";
 
 // Constants:
+const NATIVE_INPUT = window.matchMedia("(pointer: coarse)").matches;
 const WASD = { w: "ArrowUp", a: "ArrowLeft", s: "ArrowDown", d: "ArrowRight" };
 const BOOT_DELAY_MS = 900;
 const FAST_TICK_MS = 50;
@@ -40,7 +41,6 @@ const FILED_NAME_MAX_LENGTH = 40;
 const FILED_NAME_MAX_WORDS = 5;
 const OFF = { name: "off" };
 const BLANK_ENTRY = { cycle: "", hex: "", title: "", field: null };
-const NATIVE_INPUT = window.matchMedia("(pointer: coarse)").matches;
 const ACTION_KEYS = ["type", "id", "slot", "field", "index"];
 
 const applySelection = (input, { start, end, backward }) =>
@@ -84,7 +84,7 @@ const HiddenInput = styled.textarea`
 `;
 
 // Main Component:
-const Terminal = ({ powered, sounds, navcom }) => {
+const Terminal = ({ powered, sounds, navcom, bare }) => {
   // State and Constants:
   const [view, setView] = useState(OFF);
   const [history, setHistory] = useState([]);
@@ -122,7 +122,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const scrollKey = [view.name, view.kind, view.tab, view.id].join(":");
   const screen = buildScreen({
     powered,
-    grid,
+    grid: grid && { ...grid, bare },
     view,
     now,
     elapsed: now - (view.startedAt ?? now),

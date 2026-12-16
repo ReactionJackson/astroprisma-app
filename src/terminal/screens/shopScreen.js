@@ -7,10 +7,10 @@ import KEYS from "./keys";
 
 // Constants:
 const TABS = [
-  { id: "items", label: "ITEMS" },
-  { id: "delivery", label: "DELIVERY" },
-  { id: "checkout", label: "CHECKOUT" },
-  { id: "orders", label: "ORDERS" },
+  { id: "items", label: "ITEMS", short: "ITM" },
+  { id: "delivery", label: "DELIVERY", short: "DEL" },
+  { id: "checkout", label: "CHECKOUT", short: "CHK" },
+  { id: "orders", label: "ORDERS", short: "ORD" },
 ];
 const CART_TABS = ["delivery", "checkout"];
 const RECEIPT_WIDTH = 44;
@@ -79,8 +79,9 @@ const barcode = (order, width) => {
 
 const shopTabs = ({ tab, orders, count, now, cols, goTo }) => {
   const counts = { checkout: count, orders: orders.filter((order) => isActive(parcelState(order, now))).length };
-  const tabs = TABS.map(({ id, label }) => ({
+  const tabs = TABS.map(({ id, label, short }) => ({
     label: counts[id] ? `${label} ${counts[id]}` : label,
+    short: counts[id] ? `${short} ${counts[id]}` : short,
     active: id === tab,
     disabled: CART_TABS.includes(id) && !count,
     action: goTo(id),
@@ -133,8 +134,9 @@ const checkoutLines = ({ lines, chosen, width, space, change }) => {
   return [...rows, ...totals];
 };
 
-const stockTimer = ({ now, width, next, ready }) => {
-  const timer = `FRESH STOCK IN ${countdown(restockAt(now) - now)}!`;
+const stockTimer = ({ now, width, next, ready, bare }) => {
+  const left = countdown(restockAt(now) - now);
+  const timer = bare ? `RESET ${left}` : `FRESH STOCK IN ${left}!`;
   if (!next) return { text: fit(timer, width), tone: "dim" };
 
   const button = `[ ${next.label} ]`;
@@ -191,7 +193,7 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark, scroll })
   const column = [
     ...list,
     ...(drops.includes("rule") ? [] : [{ text: rule(width), tone: "dim" }]),
-    stockTimer({ now, width, next, ready: count > 0 }),
+    stockTimer({ now, width, next, ready: count > 0, bare: grid.bare }),
     ...(drops.includes("blank") ? [] : [{ text: "" }]),
   ];
 
@@ -206,7 +208,7 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark, scroll })
         checkout: [VIEW_KEY, enterKey, KEYS.back],
         orders: [VIEW_KEY, KEYS.select, enterKey, KEYS.back],
       }[tab],
-      scrollbar: tab === "orders" ? { top: strip.length + 2, rows: space, first, total: rows.length, col: width } : null,
+      scrollbar: tab === "orders" || (tab !== "checkout" && rows.length > space) ? { top: strip.length + 2, rows: space, first, total: rows.length, col: width } : null,
     }),
     items: rows.map(({ action }) => action),
     remarks: rows.map(({ remark: line }) => line ?? null),

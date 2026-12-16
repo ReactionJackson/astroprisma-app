@@ -7,11 +7,11 @@ import SoundButton from "./SoundButton";
 const FILL_MS = 1800;
 const SETTLE_MS = 110;
 const FADE_MS = 1200;
-const FINISH_MS = 900;
+const FINISH_MS = 700;
+const HOVER_MS = 400;
+const RISE_PX = 5;
 const TICKS = 41;
 const STORE_URL = "https://astroprismastore.com/";
-const NOTICE =
-  "PRISMA-TECH is an immersive journalling experience for use with ASTROPRISMA. It is an independent production by SaroPoroggo and is not affiliated with Crescent Chimera. It is published under the ASTROPRISMA Third Party License. ASTROPRISMA is copyright Camila Mera and Crescent Chimera.";
 
 const burstPlan = () => {
   const count = 4 + Math.floor(Math.random() * 3);
@@ -21,6 +21,10 @@ const burstPlan = () => {
 };
 
 const easeOut = (amount) => 1 - (1 - amount) ** 3;
+
+const easeInOut = (amount) => (amount < 0.5 ? 4 * amount ** 3 : 1 - (2 - 2 * amount) ** 3 / 2);
+
+const half = (amount) => Math.min(1, Math.max(0, amount * 2));
 
 const fitLetters = (element) => {
   element.style.letterSpacing = "0px";
@@ -109,6 +113,18 @@ const Readout = styled.div`
   letter-spacing: 0.14em;
 `;
 
+const Status = styled.span`
+  display: grid;
+`;
+
+const Word = styled.span`
+  grid-area: 1 / 1;
+`;
+
+const Zeros = styled.span`
+  color: rgba(255, 255, 255, 0.6);
+`;
+
 const Track = styled.div`
   height: 12px;
   padding: 2px;
@@ -161,7 +177,13 @@ const BeginFill = styled.span`
   position: absolute;
   inset: 0;
   background: #fff;
+  transform: scaleY(0);
   transform-origin: bottom;
+  transition: transform ${HOVER_MS}ms cubic-bezier(0.33, 1, 0.68, 1);
+
+  ${Begin}:enabled:hover & {
+    transform: scaleY(1);
+  }
 `;
 
 const BeginLabel = styled.span`
@@ -225,14 +247,17 @@ const Logo = () => (
 // Main Component:
 const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
   // State and Constants:
-  const [meter, setMeter] = useState({ shown: 0, finale: 0 });
+  const [meter, setMeter] = useState({ shown: 0, through: 0 });
   const [leaving, setLeaving] = useState(false);
   const clockRef = useRef(null);
   const wordmarkRef = useRef(null);
   const subtitleRef = useRef(null);
   const beginRef = useRef(null);
-  const { shown, finale } = meter;
-  const ready = finale >= 1;
+  const { shown, through } = meter;
+  const ready = through >= 1;
+  const arrival = easeInOut(half(through - 0.5));
+  const percent = Math.floor(shown * 100);
+  const zeros = "0".repeat(3 - String(percent).length);
 
   // Effects:
   useLayoutEffect(() => {
@@ -251,12 +276,13 @@ const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
       const clock = clockRef.current;
       const goal = Math.min(progress, clock.plan.findLast(({ at }) => at <= time - clock.start)?.to ?? 0);
       if (goal >= 1) clock.finish ??= { at: time, from: clock.shown };
-      const end = clock.finish ? easeOut(Math.min(1, (time - clock.finish.at) / FINISH_MS)) : 0;
+      const through = clock.finish ? Math.min(1, (time - clock.finish.at) / FINISH_MS) : 0;
+      const end = easeOut(through);
       clock.shown = clock.finish
         ? clock.finish.from + (1 - clock.finish.from) * end
         : clock.shown + (goal - clock.shown) * (1 - Math.exp(-(time - clock.last) / SETTLE_MS));
       clock.last = time;
-      setMeter({ shown: clock.shown, finale: end });
+      setMeter({ shown: clock.shown, through });
       if (end < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -293,8 +319,14 @@ const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
         </Subtitle>
         <Loader>
           <Readout>
-            <span>{ready ? "READY" : "LOADING"}</span>
-            <span>{Math.floor(shown * 100)}%</span>
+            <Status>
+              <Word style={{ opacity: 1 - easeInOut(half(through)) }}>LOADING</Word>
+              <Word style={{ opacity: arrival }}>READY</Word>
+            </Status>
+            <span>
+              <Zeros>{zeros}</Zeros>
+              {percent}%
+            </span>
           </Readout>
           <Track role="progressbar" aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(shown * 100)}>
             <Fill style={{ width: `${shown * 100}%` }} />
@@ -305,8 +337,8 @@ const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
             ))}
           </Ruler>
         </Loader>
-        <Begin ref={beginRef} type="button" disabled={!ready} onClick={handleBegin}>
-          <BeginFill style={{ transform: `scaleY(${finale})` }} />
+        <Begin ref={beginRef} type="button" disabled={!ready} style={{ opacity: arrival, transform: `translateY(${(1 - arrival) * RISE_PX}px)` }} onClick={handleBegin}>
+          <BeginFill />
           <BeginLabel>BEGIN</BeginLabel>
         </Begin>
       </Stack>
@@ -316,7 +348,7 @@ const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
       </Corner>
       <Footer>
         <Disclaimer>INTENDED TO BE USED ON DESKTOP</Disclaimer>
-        <Notice>{NOTICE}</Notice>
+        <Notice>PRISMA-TECH is an independent production by SaroPoroggo and is not affiliated with Crescent Chimera. It is published under the ASTROPRISMA Third Party License. ASTROPRISMA is copyright Camila Mera and Crescent Chimera.</Notice>
       </Footer>
     </Overlay>
   );

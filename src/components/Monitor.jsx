@@ -108,6 +108,19 @@ const Casing = styled.div`
     padding-bottom: ${RISE}vh;
     border-radius: 40px 40px 0 0;
   }
+
+  ${({ $bare }) =>
+    $bare &&
+    css`
+      && {
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+      }
+    `}
 `;
 
 const Base = styled.div`
@@ -221,6 +234,17 @@ const Bezel = styled.div`
     border-width: ${bevelWidth("desktop")};
     border-radius: ${openingRadius("desktop")};
   }
+
+  ${({ $bare }) =>
+    $bare &&
+    css`
+      && {
+        border-width: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+      }
+    `}
 `;
 
 const Tube = styled.div`
@@ -238,6 +262,15 @@ const Tube = styled.div`
   @media (min-width: 600px) {
     border-radius: ${screenRadius("desktop")};
   }
+
+  ${({ $bare }) =>
+    $bare &&
+    css`
+      && {
+        border-radius: 0;
+        box-shadow: none;
+      }
+    `}
 `;
 
 const Glass = styled.div`
@@ -366,43 +399,47 @@ const PowerButton = styled.span`
 `;
 
 // Main Component:
-const Monitor = ({ ref, powered, children }) => (
-  <Casing ref={ref}>
-    <Base aria-hidden="true">
-      {BEND.map(({ y, z, angle, length, shade }) => (
-        <Bend key={angle} $y={y} $z={z} $angle={angle} $length={length} $shade={shade} />
-      ))}
-      <Deck>
-        <Fittings>
-          <Lamps>
-            {LAMPS.map(({ colour, blink }) => (
-              <Lamp key={colour} $colour={colour} $blink={blink} $on={powered} />
-            ))}
-          </Lamps>
-          <Plate>NT-64 · SER 4471-C</Plate>
-          <Vents />
-        </Fittings>
-      </Deck>
-    </Base>
-    <Bezel>
-      <Tube $powered={powered}>
+const Monitor = ({ ref, powered, bare, children }) => (
+  <Casing ref={ref} $bare={bare}>
+    {!bare && (
+      <Base aria-hidden="true">
+        {BEND.map(({ y, z, angle, length, shade }) => (
+          <Bend key={angle} $y={y} $z={z} $angle={angle} $length={length} $shade={shade} />
+        ))}
+        <Deck>
+          <Fittings>
+            <Lamps>
+              {LAMPS.map(({ colour, blink }) => (
+                <Lamp key={colour} $colour={colour} $blink={blink} $on={powered} />
+              ))}
+            </Lamps>
+            <Plate>NT-64 · SER 4471-C</Plate>
+            <Vents />
+          </Fittings>
+        </Deck>
+      </Base>
+    )}
+    <Bezel $bare={bare}>
+      <Tube $powered={powered} $bare={bare}>
         {children}
-        <Glass />
+        {!bare && <Glass />}
       </Tube>
     </Bezel>
-    <Controls>
-      <Screw />
-      <Badge>PRISMA-TECH</Badge>
-      <Grille />
-      <SoundSwitch aria-hidden="true">
-        SND
-        <Led $on={powered} $size="6px" />
-      </SoundSwitch>
-      <PowerButton aria-hidden="true">
-        <Led $on={powered} $size="10px" />
-      </PowerButton>
-      <Screw />
-    </Controls>
+    {!bare && (
+      <Controls>
+        <Screw />
+        <Badge>PRISMA-TECH</Badge>
+        <Grille />
+        <SoundSwitch aria-hidden="true">
+          SND
+          <Led $on={powered} $size="6px" />
+        </SoundSwitch>
+        <PowerButton aria-hidden="true">
+          <Led $on={powered} $size="10px" />
+        </PowerButton>
+        <Screw />
+      </Controls>
+    )}
   </Casing>
 );
 

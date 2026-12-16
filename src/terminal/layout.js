@@ -76,10 +76,11 @@ export const mergeCells = (pieces) =>
 
 export const tabRow = (tabs, cols) => {
   const spans = [];
+  const long = tabs.reduce((total, { label }) => total + label.length + 3, 0) > cols;
   let text = "";
 
-  tabs.forEach(({ label, active, disabled, action }) => {
-    const piece = ` ${label} `;
+  tabs.forEach(({ label, short, active, disabled, action }) => {
+    const piece = ` ${long && short ? short : label} `;
     const from = text.length + 1;
     text += `─${piece}`;
     spans.push({ from, to: from + piece.length, tone: active ? "inverse" : disabled ? "dim" : "normal", action: disabled ? undefined : action });
@@ -88,20 +89,25 @@ export const tabRow = (tabs, cols) => {
   return { text: fit(text, cols), tone: "dim", spans };
 };
 
-export const keyBar = (keys, cols) => {
+export const keyBar = (keys, cols, bare) => {
   const spans = [];
   let text = "";
   let full = false;
 
-  keys.forEach(({ key, label, action }) => {
-    const piece = `${key} ${label}`;
-    const from = text.length + (text ? 2 : 0);
-    full ||= from + piece.length > cols;
-    if (full) return;
-    text = `${text}${text ? "  " : ""}${piece}`;
-    spans.push({ from, to: from + key.length, tone: "inverse", action });
-    spans.push({ from: from + key.length, to: from + piece.length, tone: "dim", action });
-  });
+  const gap = bare ? " " : "  ";
+
+  keys
+    .filter(({ action }) => !bare || action.type !== "none")
+    .forEach(({ key, label, action }) => {
+      const piece = bare ? label : `${key} ${label}`;
+      const chip = bare ? piece.length : key.length;
+      const from = text.length + (text ? gap.length : 0);
+      full ||= from + piece.length > cols;
+      if (full) return;
+      text = `${text}${text ? gap : ""}${piece}`;
+      spans.push({ from, to: from + chip, tone: "inverse", action });
+      if (chip < piece.length) spans.push({ from: from + chip, to: from + piece.length, tone: "dim", action });
+    });
   return { text, spans };
 };
 
@@ -122,7 +128,7 @@ export const frame = ({ grid, title = "", heading, info = "", status = BLANK, bo
       status,
       ...filled,
       ...(gap ? [BLANK] : []),
-      footer ?? keyBar(keys, grid.cols),
+      footer ?? keyBar(keys, grid.cols, grid.bare),
     ],
     cursor: cursor && { row: cursor.row + HEADER_ROWS, col: cursor.col },
     scrollbar: scrollbar ? { col: grid.cols, ...scrollbar, row: scrollbar.top + HEADER_ROWS } : null,

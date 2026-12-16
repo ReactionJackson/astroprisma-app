@@ -1,6 +1,6 @@
 import { formatDate, formatTime } from "../calendar";
 import KINDS, { DATABASE_KINDS, countLabel, numberLabel } from "../kinds";
-import { acrossColumns, contentRows, fit, frame, menuColumns, menuRow, pad, rule } from "../layout";
+import { acrossColumns, contentRows, fit, frame, menuColumns, menuRow, pad, rule, scrolledFirst } from "../layout";
 import { inFlight, waiting } from "../shop";
 import wrapText from "../wrapText";
 import KEYS from "./keys";
@@ -22,6 +22,7 @@ const ENTRY_GAP = 3;
 const ENTRY_HEAD = 3;
 const ENTRY_FOOT = 2;
 const LIFT = 2;
+const SCROLLED_SNIPPET = 3;
 const PROFILE = [
   {
     title: "USER",
@@ -139,18 +140,25 @@ const lastEntryLines = (files, cols, room) => {
   ];
 };
 
-const homeScreen = ({ grid, operator, files, orders, selected, now }) => {
+const homeScreen = ({ grid, operator, files, orders, selected, now, scroll }) => {
   const { cols } = grid;
   const items = menuItems({ files, orders, now });
   const arrived = waiting(orders, now).length;
   const alert = arrived
     ? { text: fit(` ${Math.floor(now / 1000) % 2 ? " " : "▲"} ${arrived > 1 ? `${arrived} PARCELS` : "PARCEL"} IN AIRLOCK`, cols), tone: "bright", action: { type: "shop", tab: "orders" } }
     : { text: "" };
-  const lines = [{ text: "" }, ...profileLines(operator, cols), { text: "" }, ...menuLines(items, selected, cols), alert];
+  const profile = profileLines(operator, cols);
+  const lines = [{ text: "" }, ...profile, { text: "" }, ...menuLines(items, selected, cols), alert];
   const space = contentRows(grid) + LIFT - lines.length;
   const gap = Math.min(ENTRY_GAP - 1, space - ENTRY_HEAD);
   if (gap >= 0) lines.push(...Array.from({ length: gap }, () => ({ text: "" })), ...lastEntryLines(files, cols, space - gap));
-  const [heading, status, ...body] = lines;
+  else lines.push({ text: "" }, ...lastEntryLines(files, cols, ENTRY_HEAD + 1 + ENTRY_FOOT + SCROLLED_SNIPPET));
+  const [heading, ...region] = lines;
+  const room = contentRows(grid) + LIFT - 1;
+  const row = menuColumns(cols).columns === 1 || selected < LEFT.length ? selected : selected - LEFT.length;
+  const target = profile.length + 1 + row;
+  const first = scrolledFirst(scroll, { auto: Math.max(0, target - room + 1), target, total: region.length, space: room });
+  const [status, ...body] = region.slice(first, first + room);
 
   return {
     ...frame({
@@ -159,6 +167,7 @@ const homeScreen = ({ grid, operator, files, orders, selected, now }) => {
       status,
       body,
       keys: [{ key: "0-9", label: "SELECT", action: { type: "none" } }, KEYS.open, KEYS.find, KEYS.logOff],
+      scrollbar: region.length > room ? { top: -1, rows: room, first, total: region.length } : null,
     }),
     items: items.map(({ action }) => action),
     digits: items.map(({ digit }) => digit),

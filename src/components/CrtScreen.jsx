@@ -15,6 +15,7 @@ const PERSISTENCE_SECONDS = 0.08;
 const WARM_UP_SECONDS = 1.2;
 const SHUT_DOWN_SECONDS = 0.4;
 const WHEEL_STEP = 40;
+const SWIPE_PX = 10;
 
 const isClickable = (lines, { row, cell }, cols) => {
   const line = lines[row];
@@ -42,6 +43,7 @@ const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange,
   const draggingRef = useRef(false);
   const hoverRef = useRef(null);
   const wheelRef = useRef(0);
+  const touchRef = useRef(null);
   const { phosphor } = useTheme();
 
   // Effects:
@@ -154,17 +156,52 @@ const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange,
     };
   };
 
+  const press = (point) => {
+    draggingRef.current = true;
+    onTap(point);
+  };
+
+  const followTouch = (event, touch) => {
+    const across = event.clientX - touch.x;
+    const lift = touch.y - event.clientY;
+    if (!touch.mode) {
+      if (Math.hypot(across, lift) < SWIPE_PX) return;
+      touch.mode = Math.abs(lift) > Math.abs(across) ? "swipe" : "drag";
+      if (touch.mode === "drag") {
+        press(touch.point);
+        onDrag(locate(event));
+        return;
+      }
+    }
+
+    const { lineHeight, height } = layoutRef.current;
+    const row = (lineHeight / height) * event.currentTarget.getBoundingClientRect().height;
+    const steps = Math.trunc(lift / row);
+    if (!steps) return;
+    touch.y -= steps * row;
+    onWheel(steps);
+  };
+
   const handlePointerDown = (event) => {
     if (!layoutRef.current) return;
 
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    draggingRef.current = true;
-    onTap(locate(event));
+    if (event.pointerType === "touch") {
+      touchRef.current = { x: event.clientX, y: event.clientY, point: locate(event), mode: null };
+      return;
+    }
+    press(locate(event));
   };
 
   const handlePointerMove = (event) => {
     if (!layoutRef.current) return;
+
+    const touch = touchRef.current;
+    if (touch && touch.mode !== "drag") {
+      followTouch(event, touch);
+      return;
+    }
 
     const point = locate(event);
     if (event.pointerType === "mouse") {
@@ -183,11 +220,17 @@ const CrtScreen = ({ lines, cursor, scrollbar, revealKey, powered, onGridChange,
   };
 
   const handlePointerUp = (event) => {
-    if (draggingRef.current && layoutRef.current) onRelease(locate(event));
+    const touch = touchRef.current;
+    touchRef.current = null;
+    if (touch && !touch.mode && layoutRef.current) {
+      onTap(touch.point);
+      onRelease(touch.point);
+    } else if (draggingRef.current && layoutRef.current) onRelease(locate(event));
     draggingRef.current = false;
   };
 
   const handlePointerCancel = () => {
+    touchRef.current = null;
     draggingRef.current = false;
   };
 

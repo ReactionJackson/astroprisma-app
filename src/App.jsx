@@ -1,9 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import styled from "styled-components";
+import styled, { css } from "styled-components";
 import createSounds from "./audio/createSounds";
 import Monitor from "./components/Monitor";
 import Splash from "./components/Splash";
 import Terminal from "./components/Terminal";
+import useBare from "./hooks/useBare";
 import useLoadProgress from "./hooks/useLoadProgress";
 import useNavcom from "./hooks/useNavcom";
 import usePersistentState from "./hooks/usePersistentState";
@@ -35,6 +36,16 @@ const Room = styled.main`
     align-items: end;
     padding: 0 32px ${({ theme }) => theme.sizes.deck};
   }
+
+  ${({ $bare }) =>
+    $bare &&
+    css`
+      && {
+        place-items: stretch;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        background: #000;
+      }
+    `}
 `;
 
 // Main Component:
@@ -46,7 +57,8 @@ const App = () => {
   const soundsRef = useRef(null);
   const monitorRef = useRef(null);
   const navcom = useNavcom();
-  const { progress, markLoaded } = useLoadProgress();
+  const bare = useBare();
+  const { progress, markLoaded } = useLoadProgress(bare);
   const height = useViewportHeight();
   const decor = useMemo(() => cabinDecor(navcom.decor), [navcom.decor]);
 
@@ -91,12 +103,14 @@ const App = () => {
 
   // Render:
   return (
-    <Room $height={height}>
-      <Suspense fallback={null}>
-        <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} decor={decor} onReady={handleCabinReady} />
-      </Suspense>
-      <Monitor ref={monitorRef} powered={powered}>
-        <Terminal powered={powered} sounds={soundsRef} navcom={navcom} />
+    <Room $height={height} $bare={bare}>
+      {!bare && (
+        <Suspense fallback={null}>
+          <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} decor={decor} onReady={handleCabinReady} />
+        </Suspense>
+      )}
+      <Monitor ref={monitorRef} powered={powered} bare={bare}>
+        <Terminal powered={powered} sounds={soundsRef} navcom={navcom} bare={bare} />
       </Monitor>
       {!revealed && (
         <Splash progress={progress} muted={muted} onToggleSound={handleToggleSound} onBegin={handleBegin} onGone={handleRevealed} />

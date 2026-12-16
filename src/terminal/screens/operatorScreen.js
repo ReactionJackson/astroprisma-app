@@ -7,6 +7,7 @@ import KEYS from "./keys";
 
 // Constants:
 const TERMINAL = "TERMINAL";
+const SHORT = { USER: "USR", SHIP: "SHP", PROFILE: "PRF", [TERMINAL]: "TRM" };
 const TABS = [...SECTIONS.map(({ title }) => title), TERMINAL];
 const ORDER = [...SECTIONS.flatMap(({ fields }) => fields.map(({ field }) => field)), null];
 const LEADER = 12;
@@ -166,7 +167,7 @@ const operatorScreen = ({ grid, view, operator, selection, scroll, date, now, up
   const { cols } = grid;
   const section = sectionOf(view.field);
   const tabs = tabRow(
-    TABS.map((label) => ({ label, active: label === (section?.title ?? TERMINAL), action: { type: "field", field: firstField(label) } })),
+    TABS.map((label) => ({ label, short: SHORT[label], active: label === (section?.title ?? TERMINAL), action: { type: "field", field: firstField(label) } })),
     cols,
   );
 

@@ -108,6 +108,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   const dragRef = useRef(null);
   const pressRef = useRef(null);
   const tappedRef = useRef(null);
+  const tappingRef = useRef(false);
   const goalColumnRef = useRef(null);
   const soundedRef = useRef(false);
   const { operators, operator, files, orders, lastLog, date } = navcom;
@@ -245,7 +246,12 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
 
   const showFlash = (text) => setFlash({ text, until: Date.now() + FLASH_MS });
 
-  const focusInput = () => inputRef.current?.focus({ preventScroll: true });
+  const focusInput = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    if (tappingRef.current && document.activeElement === input) input.blur();
+    input.focus({ preventScroll: true });
+  };
 
   const select = (range) => {
     pendingSelectionRef.current = range;
@@ -1115,7 +1121,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     if (!soundedRef.current) playKey("key");
   };
 
-  const handleTap = (point) => {
+  const tapAt = (point) => {
     const line = screen.lines[point.row];
     const action = line ? (spanAt(line, point.cell - lineColumn(line, grid.cols))?.action ?? line.action) : null;
 
@@ -1154,6 +1160,12 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     const position = positionAt(point, field);
     dragRef.current = { field, anchor: position };
     focusField(field, position);
+  };
+
+  const handleTap = (point) => {
+    tappingRef.current = true;
+    tapAt(point);
+    tappingRef.current = false;
   };
 
   const handleDoubleTap = (point) => {

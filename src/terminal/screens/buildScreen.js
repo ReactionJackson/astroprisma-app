@@ -10,9 +10,9 @@ import findScreen from "./findScreen";
 import homeScreen from "./homeScreen";
 import listScreen from "./listScreen";
 import loginScreen from "./loginScreen";
+import operatorScreen from "./operatorScreen";
 import recordScreen from "./recordScreen";
 import shopScreen, { orderScreen } from "./shopScreen";
-import systemScreen from "./systemScreen";
 
 export { BOOT_MS } from "./bootScreen";
 export { WELCOME_MS } from "./loginScreen";
@@ -26,7 +26,7 @@ const SCREENS = {
   list: listScreen,
   find: findScreen,
   chart: chartScreen,
-  system: systemScreen,
+  operator: operatorScreen,
   decor: decorScreen,
   shop: shopScreen,
   order: orderScreen,
@@ -106,10 +106,6 @@ const overlay = (lines, box, cols) => {
 };
 
 const footerFor = ({ dialog, flash, notice, now, grid }) => {
-  if (dialog?.type === "input") {
-    const text = `${dialog.label} ${dialog.value}`;
-    return { line: { text: fit(text, grid.cols), tone: "bright" }, col: Math.min(text.length, grid.cols - 1) };
-  }
   if (dialog?.type === "confirm") {
     const options = [
       { key: "Y", label: "YES", value: true },
@@ -145,8 +141,7 @@ const buildScreen = (state) => {
 
   const row = lines.length - 1;
   lines[row] = footer.line;
-  const cursor = footer.col !== undefined ? { row, col: footer.col } : dialog ? null : screen.cursor;
-  return { ...screen, lines, cursor };
+  return { ...screen, lines, cursor: dialog ? null : screen.cursor };
 };
 
 export default buildScreen;

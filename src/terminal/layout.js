@@ -59,6 +59,21 @@ export const editsOf = (line) => line?.edits ?? (line?.edit ? [{ from: 0, region
 
 export const editAt = (line, cell) => editsOf(line).find(({ region: [left, right] }) => cell >= left && cell < right);
 
+export const mergeCells = (pieces) =>
+  pieces.reduce(
+    (line, { cell, col, region }) => {
+      if (!cell) return line;
+      const shift = (span) => ({ ...span, from: span.from + col, to: span.to + col });
+      return {
+        text: `${line.text.padEnd(col)}${cell.text}`,
+        spans: [...line.spans, { from: col, to: col + cell.text.length, tone: cell.tone ?? "normal" }, ...(cell.spans ?? []).map(shift)],
+        edits: cell.edit ? [...line.edits, { ...cell.edit, from: col + cell.edit.from, region }] : line.edits,
+        highlight: cell.highlight ? cell.highlight.map((at) => at + col) : line.highlight,
+      };
+    },
+    { text: "", spans: [], edits: [] },
+  );
+
 export const tabRow = (tabs, cols) => {
   const spans = [];
   let text = "";
@@ -115,17 +130,20 @@ export const frame = ({ grid, title = "", heading, info = "", status = BLANK, bo
   };
 };
 
-export const boxed = ({ title, rows, width, cols }) => {
+export const boxed = ({ title, tabs, rows, width, cols }) => {
   const inner = width - 4;
   const indent = Math.max(0, Math.floor((cols - width) / 2));
   const margin = " ".repeat(indent);
   const shift = (spans = [], offset) => spans.map((span) => ({ ...span, from: span.from + offset, to: span.to + offset }));
+  const top = tabs ? tabRow(tabs, width - 2) : { text: `─ ${title} ${"─".repeat(Math.max(0, width - title.length - 5))}` };
 
   return [
-    { text: `${margin}┌─ ${title} ${"─".repeat(Math.max(0, width - title.length - 5))}┐`, tone: "dim" },
+    { text: `${margin}┌${top.text}┐`, tone: "dim", spans: shift(top.spans, indent + 1) },
     ...rows.map((row) => ({
       text: `${margin}│ ${pad(row.text, inner)} │`,
       action: row.action,
+      edit: row.edit && { ...row.edit, from: row.edit.from + indent + 2 },
+      highlight: row.highlight?.map((at) => at + indent + 2),
       spans: [
         { from: indent, to: indent + 1, tone: "dim" },
         { from: indent + width - 1, to: indent + width, tone: "dim" },

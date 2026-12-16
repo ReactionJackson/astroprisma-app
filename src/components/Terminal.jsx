@@ -6,6 +6,7 @@ import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange 
 import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, capNumber, limitOf, validNumber } from "../terminal/kinds";
 import { editAt, editsOf, fit } from "../terminal/layout";
 import { createLinker } from "../terminal/links";
+import { INTAKE_STEPS, OPERATOR_FIELDS, PROSE_FIELDS, intakeFields, operatorLimit } from "../terminal/operatorFile";
 import { collectLine, greeting, martyLine, purchaseLine } from "../terminal/marty";
 import { canScan, rescan, scanMissing, settle, settles } from "../terminal/scan";
 import buildScreen, { BOOT_MS, WELCOME_MS } from "../terminal/screens/buildScreen";
@@ -27,28 +28,25 @@ const WASD = { w: "ArrowUp", a: "ArrowLeft", s: "ArrowDown", d: "ArrowRight" };
 const BOOT_DELAY_MS = 900;
 const FAST_TICK_MS = 50;
 const TICK_MS = 1000;
-const SHOP_TICK_MS = 100;
+const QUICK_TICK_MS = 100;
 const NOTICE_MS = 8000;
 const CHIRP_GAP_MS = 350;
 const SHOP_VIEWS = ["shop", "order"];
 const FLASH_MS = 2600;
 const DOC_NEIGHBOURS = { title: { down: "body" }, body: { up: "title" } };
-const NAME_MAX_LENGTH = 32;
 const DIALOG_MAX_LENGTH = 40;
 const FILED_NAME_MIN_LENGTH = 3;
 const FILED_NAME_MAX_LENGTH = 40;
 const FILED_NAME_MAX_WORDS = 5;
 const OFF = { name: "off" };
-const FORM_FIELDS = ["name", "origin", "role", "vessel", "class", "system"];
-const SETTING_LABELS = { name: "OPERATOR", origin: "ORIGIN", role: "ROLE", vessel: "VESSEL", class: "CLASS", system: "SYSTEM" };
 const BLANK_ENTRY = { cycle: "", hex: "", title: "", field: null };
 const NATIVE_INPUT = window.matchMedia("(pointer: coarse)").matches;
+const ACTION_KEYS = ["type", "id", "slot", "field", "index"];
 
 const applySelection = (input, { start, end, backward }) =>
   input.setSelectionRange(start, end, backward ? "backward" : "forward");
 
-const sameAction = (a, b) =>
-  a?.type === b?.type && a?.id === b?.id && a?.slot === b?.slot && a?.index === b?.index && a?.view?.name === b?.view?.name && a?.view?.kind === b?.view?.kind;
+const sameAction = (a, b) => ACTION_KEYS.every((key) => a?.[key] === b?.[key]) && a?.view?.name === b?.view?.name && a?.view?.kind === b?.view?.kind;
 
 const soundFor = (key) => ({ Backspace: "back", Delete: "back", Enter: "enter", " ": "space" })[key] ?? "key";
 
@@ -115,10 +113,12 @@ const Terminal = ({ powered, sounds, navcom }) => {
   const arrivalId = arrival?.id;
   const linker = useMemo(() => createLinker(files), [files]);
   const file = view.name === "doc" ? files.find(({ id }) => id === view.id) : null;
-  const fieldText = file ? String(file[view.field] ?? "") : "";
+  const intaking = view.name === "login" && view.mode === "new";
+  const record = file ?? (view.name === "operator" ? operator : intaking ? view.form : null);
+  const fieldText = record && view.field ? String(record[view.field] ?? "") : "";
   const caret = selection.backward ? selection.start : selection.end;
   const hasSelection = selection.start !== selection.end;
-  const picked = file && hasSelection && !NUMBER_FIELDS.includes(view.field) ? fieldText.slice(selection.start, selection.end) : "";
+  const picked = record && hasSelection && !NUMBER_FIELDS.includes(view.field) ? fieldText.slice(selection.start, selection.end) : "";
   const scrollKey = [view.name, view.kind, view.tab, view.id].join(":");
   const screen = buildScreen({
     powered,
@@ -148,37 +148,33 @@ const Terminal = ({ powered, sounds, navcom }) => {
     date,
     lastLog,
     uptime: now - poweredAt,
-    storage: view.name === "system" ? storageUsed() : 0,
+    storage: view.name === "operator" ? storageUsed() : 0,
   });
   const items = screen.items ?? [];
   const onPrompt = view.name === "list" && items[selected]?.type === "prompt";
   const promptFields = view.name === "list" ? KINDS[view.kind].fields : [];
   const promptField = onPrompt ? (entry.field ?? promptFields[0]) : null;
-  const typingDraft = (view.name === "login" && view.mode === "new") || view.name === "find";
   const inputTarget = dialog
-    ? dialog.type === "input"
-      ? "dialog"
-      : null
-    : file
+    ? null
+    : record && view.field
       ? "field"
       : onPrompt
         ? "prompt"
-        : typingDraft
+        : view.name === "find"
           ? "draft"
           : null;
   const activeField = { field: view.field, prompt: promptField }[inputTarget];
   const isNumber = NUMBER_FIELDS.includes(activeField);
   const isBody = activeField === "body";
-  const inputText = { dialog: dialog?.value, field: fieldText, prompt: entry[promptField], draft }[inputTarget] ?? "";
+  const isProse = PROSE_FIELDS.includes(activeField);
+  const inputText = { field: fieldText, prompt: entry[promptField], draft }[inputTarget] ?? "";
   const maxLength = isNumber
     ? NUMBERS[activeField].length
     : isBody
       ? undefined
-      : inputTarget === "dialog"
-        ? DIALOG_MAX_LENGTH
-        : view.name === "login"
-          ? NAME_MAX_LENGTH
-          : limitOf(file?.kind ?? view.kind, activeField);
+      : record && !file
+        ? operatorLimit(activeField)
+        : limitOf(file?.kind ?? view.kind, activeField);
 
   // Effects:
   useEffect(() => {
@@ -210,8 +206,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
   useEffect(() => {
     if (!powered) return;
 
-    const fast = view.name === "boot" || view.mode === "welcome";
-    const timer = setInterval(() => setNow(Date.now()), fast ? FAST_TICK_MS : SHOP_VIEWS.includes(view.name) ? SHOP_TICK_MS : TICK_MS);
+    const fast = view.name === "boot" || view.mode === "welcome" || view.mode === "new";
+    const quick = SHOP_VIEWS.includes(view.name);
+    const timer = setInterval(() => setNow(Date.now()), fast ? FAST_TICK_MS : quick ? QUICK_TICK_MS : TICK_MS);
     return () => clearInterval(timer);
   }, [powered, view.name, view.mode]);
 
@@ -275,7 +272,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     focusInput();
   };
 
-  const focusField = (field, position, current = file) => {
+  const focusField = (field, position, current = record) => {
     settleFacts(current);
     setView((current) => ({ ...current, field }));
     select(caretAt(position));
@@ -331,6 +328,10 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const leaveDoc = () => {
+    if (view.name === "operator" && !operator.name.trim()) {
+      showFlash("NAME REQUIRED");
+      return;
+    }
     settleFacts();
     goBack();
   };
@@ -353,36 +354,46 @@ const Terminal = ({ powered, sounds, navcom }) => {
     restart({ name: "login", mode: "select" });
   };
 
-  const submitForm = () => {
-    const value = draft.trim().toUpperCase();
-    const field = FORM_FIELDS[view.step];
+  const showStep = (step, reveal) => {
+    const [{ field }] = intakeFields(step);
+    setView((current) => ({ ...current, step, field, stepAt: reveal ? Date.now() : 0 }));
+    setScroll(null);
+    select(caretAt(String(view.form[field] ?? "").length));
+  };
+
+  const submitIntake = () => {
+    const blank = intakeFields(view.step).some(({ field }) => !String(view.form[field] ?? "").trim());
 
     playKey("enter");
-    if (field === "name" && !value) return;
-
-    const form = { ...view.form, [field]: value };
-    if (view.step < FORM_FIELDS.length - 1) {
-      setView({ ...view, step: view.step + 1, form });
-      setDraft(form[FORM_FIELDS[view.step + 1]] ?? "");
+    if (blank) {
+      showFlash(view.step ? "RESPONSE REQUIRED" : "ALL FIELDS REQUIRED");
+      return;
+    }
+    if (view.step < INTAKE_STEPS - 1) {
+      showStep(view.step + 1, true);
       return;
     }
 
-    const created = navcom.addOperator(form);
+    const created = navcom.addOperator(Object.fromEntries(OPERATOR_FIELDS.map((field) => [field, String(view.form[field] ?? "").trim()])));
     navcom.logIn(created.id);
     restart({ name: "login", mode: "welcome", returning: false });
   };
 
-  const leaveForm = () => {
+  const leaveIntake = () => {
     playKey("enter");
     if (view.step === 0) {
       setView({ name: "login", mode: "select", startedAt: view.startedAt });
       setSelected(operators.length);
-      setDraft("");
       return;
     }
-    const field = FORM_FIELDS[view.step - 1];
-    setView({ ...view, step: view.step - 1 });
-    setDraft(view.form[field] ?? "");
+    showStep(view.step - 1, false);
+  };
+
+  const openOperatorFile = () => {
+    playKey("enter");
+    enter({ name: "operator", field: "name" });
+    select(caretAt(operator.name.length));
+    focusInput();
   };
 
   const blockingField = (field) =>
@@ -424,11 +435,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
     const numbers = promptFields.filter((name) => NUMBER_FIELDS.includes(name)).map((name) => [name, numberValue(entry[name], name)]);
     const created = navcom.createFile(view.kind, { title, ...Object.fromEntries(numbers) });
     enterDoc(created.id, "body", created.body.length);
-  };
-
-  const advancePrompt = () => {
-    if (promptField === promptFields.at(-1)) createFromPrompt();
-    else movePrompt(1);
   };
 
   const startPrompt = (event) => {
@@ -605,8 +611,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
     else if (state === "flight") say("waiting");
   };
 
-  const askSetting = (field) => ask({ type: "input", label: `${SETTING_LABELS[field]}:`, value: operator[field] ?? "", field });
-
   const perform = (action) => {
     if (action.type === "deleteFile") {
       navcom.deleteFile(action.id);
@@ -630,15 +634,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
     }
   };
 
-  const submitSetting = ({ field, value }) => {
-    if (field === "name" && !value.trim()) {
-      showFlash("NAME REQUIRED");
-      return;
-    }
-    navcom.updateOperator({ [field]: value.trim() });
-    showFlash("SAVED");
-  };
-
   const answer = (value) => {
     const current = dialog;
 
@@ -646,27 +641,32 @@ const Terminal = ({ powered, sounds, navcom }) => {
     setDialog(null);
     if (value && current.onYes) perform({ ...current.onYes, value });
     if (current.type === "choose" && value) fileName(current.name, value);
-    if (current.type === "input") submitSetting(current);
     focusInput();
   };
 
-  const nextField = (step, quiet = false, current = file) => {
-    const order = [...(screen.order ?? KINDS[file.kind].fields), "body"];
+  const nextField = (step, quiet = false, current = record) => {
+    const order = file ? [...(screen.order ?? KINDS[file.kind].fields), "body"] : screen.order;
     const next = order[(order.indexOf(view.field) + step + order.length) % order.length];
 
     if (!quiet) playKey("key");
     focusField(next, String(current[next] ?? "").length, current);
   };
 
+  const saveRecord = (changes) => {
+    if (file) navcom.updateFile(file.id, changes);
+    else if (intaking) setView((current) => ({ ...current, form: { ...current.form, ...changes } }));
+    else navcom.updateOperator(changes);
+  };
+
   const writeField = (raw, range, key) => {
-    let value = isBody ? raw : raw.replace(/\n/g, " ");
-    if (!isBody && !isNumber) value = value.toUpperCase().slice(0, maxLength);
+    let value = isBody || isProse ? raw : raw.replace(/\n/g, " ");
+    if (!isBody && !isNumber) value = (isProse ? value : value.toUpperCase()).slice(0, maxLength);
     if (isNumber) value = capNumber(view.field, value.replace(/\D/g, "").slice(0, maxLength));
     if (value === fieldText && raw !== fieldText && key.length === 1) return;
 
     if (value !== fieldText) {
       playKey(soundFor(key));
-      navcom.updateFile(file.id, { [view.field]: value });
+      saveRecord({ [view.field]: value });
     } else playKey("key");
     goalColumnRef.current = null;
     select({ ...range, start: Math.min(range.start, value.length), end: Math.min(range.end, value.length) });
@@ -686,7 +686,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
     if (value === inputText) return;
 
     playKey(soundFor(key));
-    if (inputTarget === "dialog") setDialog((current) => ({ ...current, value }));
     if (inputTarget === "draft") setDraft(value);
     if (view.name === "find") setSelected(0);
     if (inputTarget === "prompt") {
@@ -703,11 +702,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
   };
 
   const pressEnter = () => {
-    if (dialog?.type === "input") answer(true);
-    else if (view.name === "boot") skipBoot();
-    else if (view.name === "login" && view.mode === "new") submitForm();
-    else if (onPrompt) advancePrompt();
-    else if (file && view.field !== "body") nextField(1);
+    if (view.name === "boot") skipBoot();
+    else if (intaking && view.field === null) submitIntake();
+    else if (onPrompt) createFromPrompt();
     else if (screen.shortcuts?.Enter) run(screen.shortcuts.Enter);
     else if (items[selected]) run(items[selected]);
   };
@@ -739,8 +736,12 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return logIn(action.id);
       case "newOperator":
         playKey("enter");
-        setDraft("");
-        return setView({ name: "login", mode: "new", step: 0, form: {}, startedAt: view.startedAt });
+        select(caretAt(0));
+        return setView(({ startedAt }) => ({ name: "login", mode: "new", step: 0, field: intakeFields(0)[0].field, form: {}, startedAt, stepAt: Date.now() }));
+      case "operatorFile":
+        return openOperatorFile();
+      case "intakeDone":
+        return submitIntake();
       case "logOff":
         return logOff();
       case "shop":
@@ -767,17 +768,16 @@ const Terminal = ({ powered, sounds, navcom }) => {
         return openOrder(action.id);
       case "collect":
         return collect(action.id);
-      case "ask":
-        return askSetting(action.field);
       case "decor":
         playKey("key");
         return navcom.updateDecor(placeDecor(navcom.decor, action.slot, action.id));
       case "eraseOperator":
         return askOperatorErase(operator);
       case "field":
-        return focusField(action.field, String(file?.[action.field] ?? "").length);
+        return focusField(action.field, String(record?.[action.field] ?? "").length);
       case "back":
-        return file ? leaveDoc() : goBack();
+        if (intaking) return leaveIntake();
+        return record ? leaveDoc() : goBack();
       case "find":
         return openFind();
       case "enter":
@@ -829,7 +829,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
     playKey("key");
     if (!event.shiftKey && target < 0 && up) {
-      focusField(up, String(file[up] ?? "").length);
+      focusField(up, String(record[up] ?? "").length);
       return;
     }
     if (!event.shiftKey && target >= lines.length && down) {
@@ -851,11 +851,6 @@ const Terminal = ({ powered, sounds, navcom }) => {
       event.preventDefault();
       playKey("enter");
       setDialog(null);
-    } else if (dialog.type === "input") {
-      if (key === "Enter") {
-        event.preventDefault();
-        answer(true);
-      } else typeInto(event);
     } else if (dialog.type === "popup") {
       const option = dialog.options.find(({ label }) => label[0] === letter);
       const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Tab: event.shiftKey ? -1 : 1 }[key];
@@ -880,14 +875,21 @@ const Terminal = ({ powered, sounds, navcom }) => {
     }
   };
 
-  const handleFormKey = (event) => {
-    if (event.key === "Enter") {
+  const handleIntakeKey = (event) => {
+    const { key } = event;
+
+    if (key === "Tab") {
       event.preventDefault();
-      submitForm();
-    } else if (event.key === "Escape") {
+      nextField(event.shiftKey ? -1 : 1);
+    } else if (key === "Enter" && (event.ctrlKey || event.metaKey || view.field === null)) {
       event.preventDefault();
-      leaveForm();
-    } else typeInto(event);
+      submitIntake();
+    } else if (key === "Enter" && !isProse) {
+      event.preventDefault();
+    } else if (key === "Escape") {
+      event.preventDefault();
+      leaveIntake();
+    } else if (view.field) editKey(event);
   };
 
   const handlePromptKey = (event) => {
@@ -897,6 +899,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
     if (key === "Escape") {
       event.preventDefault();
       goBack();
+    } else if (key === "Tab" && !(blank && screen.shortcuts?.Tab)) {
+      event.preventDefault();
+      movePrompt(event.shiftKey ? -1 : 1);
     } else if (screen.shortcuts?.[key]) {
       event.preventDefault();
       if (blank) run(screen.shortcuts[key]);
@@ -907,7 +912,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       movePrompt(-1);
     } else if (key === "Enter") {
       event.preventDefault();
-      advancePrompt();
+      createFromPrompt();
     } else typeInto(event);
   };
 
@@ -934,14 +939,13 @@ const Terminal = ({ powered, sounds, navcom }) => {
       pressEnter();
     } else if (key === "Escape") {
       event.preventDefault();
-      if (view.name !== "login") goBack();
+      if (view.name !== "login") run({ type: "back" });
     } else if ((key === "Delete" || key === "Backspace") && (view.name === "list" || view.name === "login")) {
       event.preventDefault();
       run({ type: "erase" });
     } else if (digit >= 0) {
       event.preventDefault();
-      setSelected(digit);
-      run(items[digit]);
+      runAt(digit, items[digit]);
     } else if (view.name === "list" && isPrintable(event) && key !== " ") {
       startPrompt(event);
     } else if (inputTarget === "draft") {
@@ -951,20 +955,25 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const handleDocKey = (event) => {
     const { key } = event;
-    const atEdge = !hasSelection && ((key === "ArrowRight" && caret === fieldText.length) || (key === "ArrowLeft" && caret === 0));
 
     if (key === "Escape") {
       event.preventDefault();
       leaveDoc();
     } else if (key === "Tab") {
       nextField(event.shiftKey ? -1 : 1);
-    } else if (key === "Enter" && picked) {
+    } else if (key === "Enter" && picked && file) {
       event.preventDefault();
       askFileName();
-    } else if (key === "Enter" && !isBody) {
+    } else if (key === "Enter" && !isBody && !isProse) {
       event.preventDefault();
-      nextField(1);
-    } else if ((key === "ArrowUp" || key === "ArrowDown") && (!isNumber || screen.neighbours)) {
+    } else editKey(event);
+  };
+
+  const editKey = (event) => {
+    const { key } = event;
+    const atEdge = !hasSelection && ((key === "ArrowRight" && caret === fieldText.length) || (key === "ArrowLeft" && caret === 0));
+
+    if ((key === "ArrowUp" || key === "ArrowDown") && (!isNumber || screen.neighbours)) {
       event.preventDefault();
       moveLine(event);
     } else if (isNumber && atEdge) {
@@ -1014,8 +1023,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
       run({ type: "eraseDoc" });
       return;
     }
-    if (view.name === "login" && view.mode === "new") handleFormKey(event);
-    else if (view.name === "doc") handleDocKey(event);
+    if (intaking) handleIntakeKey(event);
+    else if (inputTarget === "field") handleDocKey(event);
     else if (onPrompt) handlePromptKey(event);
     else handleMenuKey(event);
   };
@@ -1053,14 +1062,17 @@ const Terminal = ({ powered, sounds, navcom }) => {
     return null;
   };
 
-  const runTapped = (action, rowAction) => {
-    const index = [action, rowAction].map((each) => items.findIndex((item) => sameAction(item, each))).find((found) => found >= 0);
-    if (index === undefined) return run(action);
-
+  const runAt = (index, action) => {
     setSelected(index);
     tappedRef.current = index;
     run(action);
     tappedRef.current = null;
+  };
+
+  const runTapped = (action, rowAction) => {
+    const index = [action, rowAction].map((each) => items.findIndex((item) => sameAction(item, each))).find((found) => found >= 0);
+    if (index === undefined) return run(action);
+    runAt(index, action);
   };
 
   const handleTap = (point) => {
@@ -1082,7 +1094,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
     if (dialog) return;
-    if (!file) {
+    if (!record) {
       if (inputTarget) focusInput();
       return;
     }
@@ -1094,7 +1106,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
       return;
     }
     if (field !== view.field) {
-      const target = edit ? edit.start + Math.min(Math.max(0, point.col - edit.from), edit.length) : String(file[field] ?? "").length;
+      const target = edit ? edit.start + Math.min(Math.max(0, point.col - edit.from), edit.length) : String(record[field] ?? "").length;
       dragRef.current = { field, anchor: target };
       focusField(field, target);
       return;
@@ -1106,9 +1118,9 @@ const Terminal = ({ powered, sounds, navcom }) => {
 
   const handleDoubleTap = (point) => {
     const edit = editAt(screen.lines[point.row], point.cell);
-    if (!file || dialog || !edit) return;
+    if (!record || dialog || !edit) return;
 
-    const text = String(file[edit.field] ?? "");
+    const text = String(record[edit.field] ?? "");
     const [start, end] = nameBounds(text, Math.min(edit.start + Math.max(0, point.cell - edit.from), text.length));
     if (start === end) return;
     dragRef.current = null;
@@ -1146,7 +1158,7 @@ const Terminal = ({ powered, sounds, navcom }) => {
     const raw = event.target.value;
     const position = event.target.selectionStart;
     if (!inputTarget) return;
-    if (!isBody && raw.includes("\n")) {
+    if (!isBody && !isProse && raw.includes("\n")) {
       pressEnter();
       return;
     }
@@ -1198,8 +1210,8 @@ const Terminal = ({ powered, sounds, navcom }) => {
           onChange={handleChange}
           onSelect={handleSelect}
           maxLength={maxLength}
-          enterKeyHint={isBody ? "enter" : view.name === "find" ? "search" : "done"}
-          autoCapitalize={isBody ? "sentences" : "characters"}
+          enterKeyHint={isBody || isProse ? "enter" : view.name === "find" ? "search" : "done"}
+          autoCapitalize={isBody || isProse ? "sentences" : "characters"}
           inputMode={isNumber ? "numeric" : "text"}
           spellCheck={false}
           aria-label={isBody ? "Entry text" : "Terminal input"}

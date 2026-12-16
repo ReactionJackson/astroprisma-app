@@ -9,14 +9,10 @@ const Button = styled.button`
   border: 0;
   background: none;
   color: #fff;
-  opacity: 0.6;
-  cursor: pointer;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
-  transition: opacity 0.2s;
 
-  &:hover,
-  &:focus-visible {
-    opacity: 1;
+  &&,
+  && * {
+    cursor: pointer;
   }
 `;
 

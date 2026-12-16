@@ -6,11 +6,11 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import buildRoom from "./buildRoom";
+import { FOV } from "./camera";
 import buildSpace from "./buildSpace";
 import { GRAIN_SHADER } from "./spaceShaders";
 import { reseed } from "./textures";
 
-export const FOV = 45;
 const MONITOR_Z = -0.5;
 const MONITOR_DISTANCE = 0.7;
 const EYE = new THREE.Vector3(0, 1.26, MONITOR_Z + MONITOR_DISTANCE);

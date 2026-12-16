@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import createSounds from "./audio/createSounds";
-import Cabin from "./components/Cabin";
-import FullscreenButton from "./components/FullscreenButton";
 import Monitor from "./components/Monitor";
-import SoundButton from "./components/SoundButton";
+import Splash from "./components/Splash";
 import Terminal from "./components/Terminal";
+import useLoadProgress from "./hooks/useLoadProgress";
 import useNavcom from "./hooks/useNavcom";
 import usePersistentState from "./hooks/usePersistentState";
 import useViewportHeight from "./hooks/useViewportHeight";
 import { cabinDecor } from "./terminal/decor";
+
+// Constants:
+const POWER_DELAY_MS = 1200;
+const Cabin = lazy(() => import("./components/Cabin"));
 
 // Styled Components:
 const Room = styled.main`
@@ -34,42 +37,42 @@ const Room = styled.main`
   }
 `;
 
-const Corner = styled.div`
-  position: fixed;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  z-index: 10;
-  display: flex;
-  gap: 10px;
-`;
-
 // Main Component:
 const App = () => {
   // State and Constants:
   const [powered, setPowered] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const [muted, setMuted] = usePersistentState("navcom:muted", false);
   const soundsRef = useRef(null);
   const monitorRef = useRef(null);
   const navcom = useNavcom();
+  const { progress, markLoaded } = useLoadProgress();
   const height = useViewportHeight();
   const decor = useMemo(() => cabinDecor(navcom.decor), [navcom.decor]);
 
   // Effects:
   useEffect(() => {
-    if (powered) return;
+    if (!revealed) return;
 
-    const powerOn = () => {
-      soundsRef.current ??= createSounds(muted);
+    const timer = setTimeout(() => {
       soundsRef.current.powerOn();
       setPowered(true);
+    }, POWER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [revealed]);
+
+  useEffect(() => {
+    if (!revealed) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key !== "F10") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) setMuted((previous) => !previous);
     };
-    window.addEventListener("pointerdown", powerOn);
-    window.addEventListener("keydown", powerOn);
-    return () => {
-      window.removeEventListener("pointerdown", powerOn);
-      window.removeEventListener("keydown", powerOn);
-    };
-  }, [powered, muted]);
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [revealed, setMuted]);
 
   useEffect(() => {
     soundsRef.current?.setMuted(muted);
@@ -78,17 +81,26 @@ const App = () => {
   // Handlers:
   const handleToggleSound = () => setMuted((previous) => !previous);
 
+  const handleBegin = () => {
+    soundsRef.current ??= createSounds(muted);
+  };
+
+  const handleCabinReady = useCallback(() => markLoaded("cabin"), [markLoaded]);
+
+  const handleRevealed = useCallback(() => setRevealed(true), []);
+
   // Render:
   return (
     <Room $height={height}>
-      <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} decor={decor} />
+      <Suspense fallback={null}>
+        <Cabin powered={powered} monitorRef={monitorRef} sounds={soundsRef} decor={decor} onReady={handleCabinReady} />
+      </Suspense>
       <Monitor ref={monitorRef} powered={powered}>
         <Terminal powered={powered} sounds={soundsRef} navcom={navcom} />
       </Monitor>
-      <Corner>
-        <SoundButton muted={muted} onToggle={handleToggleSound} />
-        <FullscreenButton />
-      </Corner>
+      {!revealed && (
+        <Splash progress={progress} muted={muted} onToggleSound={handleToggleSound} onBegin={handleBegin} onGone={handleRevealed} />
+      )}
     </Room>
   );
 };

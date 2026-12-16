@@ -1,5 +1,5 @@
 import styled, { css, keyframes } from "styled-components";
-import { FOV } from "../cabin/createCabin";
+import { FOV } from "../cabin/camera";
 
 // Constants:
 const EDGE = "#111209";

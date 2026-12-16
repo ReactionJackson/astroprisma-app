@@ -12,7 +12,7 @@ const Canvas = styled.canvas`
 `;
 
 // Main Component:
-const Cabin = ({ powered, monitorRef, sounds, decor }) => {
+const Cabin = ({ powered, monitorRef, sounds, decor, onReady }) => {
   // State and Constants:
   const canvasRef = useRef(null);
   const cabinRef = useRef(null);
@@ -37,6 +37,7 @@ const Cabin = ({ powered, monitorRef, sounds, decor }) => {
     const handlePointerMove = (event) =>
       cabin.setPointer((event.clientX / window.innerWidth) * 2 - 1, (event.clientY / window.innerHeight) * 2 - 1);
     const observer = new ResizeObserver(resize);
+    const ready = requestAnimationFrame(() => requestAnimationFrame(() => onReady()));
 
     observer.observe(canvas);
     observer.observe(monitor);
@@ -44,13 +45,14 @@ const Cabin = ({ powered, monitorRef, sounds, decor }) => {
     cabinRef.current = cabin;
 
     return () => {
+      cancelAnimationFrame(ready);
       observer.disconnect();
       window.removeEventListener("pointermove", handlePointerMove);
       monitor.style.transform = "";
       cabin.destroy();
       cabinRef.current = null;
     };
-  }, [monitorRef, sounds]);
+  }, [monitorRef, sounds, onReady]);
 
   useEffect(() => {
     cabinRef.current?.setPowered(powered);

@@ -1,6 +1,6 @@
 import { placesAt } from "../hexes";
 import KINDS, { HEX_TAG, factLabel, NUMBERS, NUMBER_FIELDS, numberLabel } from "../kinds";
-import { HEADER_ROWS, contentRows, frame, rule, scrolledFirst, shown } from "../layout";
+import { HEADER_ROWS, contentRows, frame, mergeCells, rule, scrolledFirst, shown } from "../layout";
 import { canScan } from "../scan";
 import wrapText, { locateCaret } from "../wrapText";
 import { FILE_HINT, FILE_KEY, highlightFor, linkSpans } from "./docScreen";
@@ -82,21 +82,6 @@ const textLines = ({ file, linker, fact, focused, width, labelWidth, selection, 
   };
 };
 
-const merge = (pieces) =>
-  pieces.reduce(
-    (line, { cell, col, region }) => {
-      if (!cell) return line;
-      const shift = (span) => ({ ...span, from: span.from + col, to: span.to + col });
-      return {
-        text: `${line.text.padEnd(col)}${cell.text}`,
-        spans: [...line.spans, { from: col, to: col + cell.text.length, tone: cell.tone ?? "normal" }, ...(cell.spans ?? []).map(shift)],
-        edits: cell.edit ? [...line.edits, { ...cell.edit, from: col + cell.edit.from, region }] : line.edits,
-        highlight: cell.highlight ? cell.highlight.map((at) => at + col) : line.highlight,
-      };
-    },
-    { text: "", spans: [], edits: [] },
-  );
-
 const neighboursOf = (rows) => {
   const factIn = (row, column) => (row.find((slot) => slot.column === column) ?? row[0]).fact;
   const neighbours = { body: { up: factIn(rows.at(-1), 0) } };
@@ -131,7 +116,7 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate, s
       if (cell.cursor) cursor = { row: body.length + cell.cursor.line, col: cell.col + cell.cursor.col };
     });
     const height = Math.max(...cells.map(({ lines }) => lines.length));
-    for (let line = 0; line < height; line += 1) body.push(merge(cells.map(({ lines, col, region }) => ({ cell: lines[line], col, region }))));
+    for (let line = 0; line < height; line += 1) body.push(mergeCells(cells.map(({ lines, col, region }) => ({ cell: lines[line], col, region }))));
   });
   body.push({ text: rule(cols), tone: "dim" });
 

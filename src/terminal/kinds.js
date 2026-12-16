@@ -3,7 +3,6 @@ import { longestRoll } from "./scan";
 
 const LEFT_MIN = 25;
 const RECORD_FIELDS = ["hex", "title"];
-const RECORD_FACTS = [["title", "hex"]];
 const CONTACT_FACTS = [
   ["title", "nature"],
   ["physique", "vocation"],
@@ -49,24 +48,6 @@ const KINDS = {
     labels: { hex: "DISCOVERED" },
     headings: { tag: "MET" },
     limit: leftLimit("contact", CONTACT_FACTS),
-  },
-  relic: {
-    folder: "RELICS",
-    label: "RELIC",
-    noun: "FILE",
-    plural: "FILES",
-    key: "R",
-    fields: RECORD_FIELDS,
-    facts: RECORD_FACTS,
-  },
-  signal: {
-    folder: "SIGNALS",
-    label: "SIGNAL",
-    noun: "RECORDING",
-    plural: "RECORDINGS",
-    key: "S",
-    fields: RECORD_FIELDS,
-    facts: RECORD_FACTS,
   },
   note: {
     folder: "NOTES",

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { nextDate, randomEpoch } from "../terminal/calendar";
 import { decorFrom } from "../terminal/decor";
+import { OPERATOR_FIELDS } from "../terminal/operatorFile";
 import { scanMissing } from "../terminal/scan";
 import { createOrder, itemById, linesOf } from "../terminal/shop";
 import createId from "../utils/createId";
@@ -14,14 +15,9 @@ const filesKey = (id) => `navcom:files:${id}`;
 
 const ordersKey = (id) => `navcom:orders:${id}`;
 
-const newOperator = ({ name, origin = "", role = "", vessel = "", class: shipClass = "", system = "" }) => ({
+const newOperator = (details) => ({
   id: createId(),
-  name,
-  origin,
-  role,
-  vessel,
-  class: shipClass,
-  system,
+  ...Object.fromEntries(OPERATOR_FIELDS.map((field) => [field, details[field] ?? ""])),
   epoch: randomEpoch(),
   createdAt: Date.now(),
 });

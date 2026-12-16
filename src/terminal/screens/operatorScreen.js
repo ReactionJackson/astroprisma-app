@@ -1,5 +1,4 @@
 import { formatDate, formatTime } from "../calendar";
-import { DATABASE_KINDS } from "../kinds";
 import { contentRows, fit, frame, menuColumns, menuRow, mergeCells, rule, scrolledFirst, shown, tabRow } from "../layout";
 import { SECTIONS, STATS } from "../operatorFile";
 import wrapText, { locateCaret } from "../wrapText";
@@ -7,17 +6,16 @@ import { highlightFor } from "./docScreen";
 import KEYS from "./keys";
 
 // Constants:
-const TERMINAL = "TERMINAL";
-const SHORT = { USER: "USR", SHIP: "SHP", PROFILE: "PRF", [TERMINAL]: "TRM" };
-const TABS = [...SECTIONS.map(({ title }) => title), TERMINAL];
+const OPTIONS_TAB = "OPTIONS";
+const SHORT = { USER: "USR", SHIP: "SHP", PROFILE: "PRF", [OPTIONS_TAB]: "OPT" };
+const TABS = [...SECTIONS.map(({ title }) => title), OPTIONS_TAB];
 const ORDER = [...SECTIONS.flatMap(({ fields }) => fields.map(({ field }) => field)), null];
 const LEADER = 12;
 const MARGIN = 1;
 const COLUMN_GAP = 2;
 const STORAGE_KB = 4096;
-const ERASE = [
-  { label: "ERASE SHIP'S LOG", tone: "dim", action: { type: "eraseFiles", kinds: ["log"], noun: "ENTRY", plural: "ENTRIES" } },
-  { label: "ERASE DATABASE", tone: "dim", action: { type: "eraseFiles", kinds: DATABASE_KINDS, noun: "RECORD", plural: "RECORDS" } },
+const OPTIONS = [
+  { label: "EXPORT DATA", action: { type: "exportData" } },
   { label: "ERASE THIS OPERATOR", tone: "dim", action: { type: "eraseOperator" } },
 ];
 
@@ -30,8 +28,8 @@ const clock = (milliseconds) => {
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 };
 
-const settingsFor = (operator) =>
-  [{ label: "AUTO-SCAN", count: operator.autoScan === false ? "OFF" : "ON", action: { type: "toggleScan" } }, ...ERASE].map((option, index) => ({
+const optionsFor = (operator) =>
+  [{ label: "AUTO-SCAN", count: operator.autoScan === false ? "OFF" : "ON", action: { type: "toggleScan" } }, ...OPTIONS].map((option, index) => ({
     ...option,
     index,
     digit: String(index + 1),
@@ -136,7 +134,7 @@ const sectionLines = (fields, record, { cols, focus, selection, caret }) => {
   };
 };
 
-const terminalLines = ({ cols, date, now, uptime, storage, settings, selected }) => {
+const optionsLines = ({ cols, date, now, uptime, storage, settings, selected }) => {
   const narrow = cols < 48;
   const facts = [
     ["MACHINE", narrow ? "PRISMA-TECH NT-64" : "PRISMA-TECH NT-64 NAVCOM"],
@@ -179,13 +177,13 @@ const operatorScreen = ({ grid, view, operator, selection, selected, scroll, dat
   const { cols } = grid;
   const section = sectionOf(view.field);
   const tabs = tabRow(
-    TABS.map((label) => ({ label, short: SHORT[label], active: label === (section?.title ?? TERMINAL), action: { type: "field", field: firstField(label) } })),
+    TABS.map((label) => ({ label, short: SHORT[label], active: label === (section?.title ?? OPTIONS_TAB), action: { type: "field", field: firstField(label) } })),
     cols,
   );
 
   if (!section) {
-    const settings = settingsFor(operator);
-    const lines = terminalLines({ cols, date, now, uptime, storage, settings, selected });
+    const settings = optionsFor(operator);
+    const lines = optionsLines({ cols, date, now, uptime, storage, settings, selected });
     const space = Math.max(1, contentRows(grid) - 2);
     const target = lines.length - settings.length + selected;
     const first = scrolledFirst(scroll, { auto: Math.max(0, target - space + 1), target, total: lines.length, space });

@@ -23,6 +23,7 @@ const PROMPT = "> ";
 const DONE = "[ DONE ]";
 const SCROLL_MS = 60;
 const TAB_KEY = { key: "←→", label: "SELECT", action: { type: "none" } };
+const IMPORT_KEY = { key: "I", label: "IMPORT", action: { type: "importOperator" } };
 const DONE_KEY = { key: "^↵", label: "DONE", action: { type: "intakeDone" } };
 const CONFIRM_KEY = { key: "↵", label: "DONE", action: { type: "intakeDone" } };
 const CHOICES = [
@@ -271,9 +272,10 @@ const loginScreen = (state) => {
       grid,
       heading: BLANK,
       body: [...header(grid.cols, rows - list.length), ...list],
-      keys: [TAB_KEY, { key: "↵", label: picked ? "LOG IN" : "NEW", action: { type: "enter" } }, ...(picked ? [KEYS.erase] : [])],
+      keys: [TAB_KEY, { key: "↵", label: picked ? "LOG IN" : "NEW", action: { type: "enter" } }, picked ? KEYS.erase : IMPORT_KEY],
     }),
     items,
+    shortcuts: picked ? undefined : { i: IMPORT_KEY.action, I: IMPORT_KEY.action },
     moves: {
       ArrowLeft: selected > 0 ? selected - 1 : undefined,
       ArrowRight: picked ? selected + 1 : undefined,

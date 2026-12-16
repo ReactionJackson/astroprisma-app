@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { lineColumn, spanAt } from "../crt/drawText";
 import { placeDecor } from "../terminal/decor";
 import { caretAt, editText, isPrintable, nameBounds, rangeBetween, replaceRange } from "../terminal/editText";
+import { exportData, pickFile, readBackup } from "../terminal/backup";
 import KINDS, { DATABASE_KINDS, FILING_KINDS, NUMBERS, NUMBER_FIELDS, capNumber, limitOf, validNumber } from "../terminal/kinds";
 import { editAt, editsOf, fit } from "../terminal/layout";
 import { createLinker } from "../terminal/links";
@@ -465,14 +466,15 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     ask({ type: "confirm", text: `ERASE ${fit(name || "UNTITLED", 24)}?`, onYes: { type: onYes, id: target.id } });
   };
 
-  const askFilesErase = ({ kinds, noun, plural }) => {
-    const count = files.filter(({ kind }) => kinds.includes(kind)).length;
-    if (!count) {
-      playKey("enter");
-      showFlash(`NO ${plural} ON FILE`);
-      return;
-    }
-    ask({ type: "confirm", text: `ERASE ${count} ${count === 1 ? noun : plural}?`, onYes: { type: "deleteFiles", kinds } });
+  const importBackup = async () => {
+    const picked = await pickFile();
+    if (!picked) return;
+
+    const data = await readBackup(picked);
+    if (!data) return showFlash("FILE NOT RECOGNISED");
+    navcom.importOperator(data);
+    setSelected(operators.length);
+    showFlash("OPERATOR IMPORTED");
   };
 
   const askOperatorErase = (target) =>
@@ -632,9 +634,6 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   const perform = (action) => {
     if (action.type === "deleteFile") {
       navcom.deleteFile(action.id);
-      showFlash("ERASED");
-    } else if (action.type === "deleteFiles") {
-      navcom.deleteFiles(action.kinds);
       showFlash("ERASED");
     } else if (action.type === "deleteDoc") {
       navcom.deleteFile(action.id);
@@ -799,8 +798,13 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
       case "toggleScan":
         playKey("enter");
         return navcom.updateOperator({ autoScan: !autoScan });
-      case "eraseFiles":
-        return askFilesErase(action);
+      case "exportData":
+        playKey("enter");
+        exportData({ operator, files, orders, date });
+        return showFlash("DATA EXPORTED");
+      case "importOperator":
+        playKey("enter");
+        return importBackup();
       case "eraseOperator":
         return askOperatorErase(operator);
       case "field":

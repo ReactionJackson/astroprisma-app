@@ -100,7 +100,12 @@ const useNavcom = () => {
 
   const deleteFile = (id) => setFiles((previous) => previous.filter((file) => file.id !== id));
 
-  const deleteFiles = (kinds) => setFiles((previous) => previous.filter((file) => !kinds.includes(file.kind)));
+  const importOperator = ({ operator, files, orders }) => {
+    const imported = { ...operator, id: createId(), createdAt: Date.now() };
+    localStorage.setItem(filesKey(imported.id), JSON.stringify(files));
+    localStorage.setItem(ordersKey(imported.id), JSON.stringify(orders));
+    setOperators((previous) => [...previous, imported]);
+  };
 
   const placeOrder = (lines, delivery) => {
     const order = { ...createOrder(lines, delivery), date };
@@ -128,7 +133,7 @@ const useNavcom = () => {
     createFile,
     updateFile,
     deleteFile,
-    deleteFiles,
+    importOperator,
     placeOrder,
     updateOrder,
   };

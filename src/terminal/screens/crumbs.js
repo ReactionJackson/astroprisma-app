@@ -4,7 +4,7 @@ import { sortOrders } from "./shopScreen";
 
 // Constants:
 const HOME = { label: "HOME", view: { name: "home" } };
-const PAGES = { chart: "STAR MAP", operator: "OPERATOR FILE", decor: "DECORATIONS", shop: "ASTRO-MART", find: "FIND" };
+const PAGES = { chart: "STAR MAP", operator: "USER SETTINGS", decor: "DECORATIONS", shop: "ASTRO-MART", find: "FIND" };
 const DIVIDER = " ▶ ";
 const DATABASE = { label: "DATABASE", view: { name: "list", kind: DATABASE_KINDS[0] } };
 const NAME_ROOM = 8;

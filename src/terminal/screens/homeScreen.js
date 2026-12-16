@@ -14,7 +14,7 @@ const LEFT = [
 const RIGHT = [
   { digit: "4", label: "ASTRO-MART", shop: true },
   { digit: "5", label: "DECORATIONS", action: { type: "go", view: { name: "decor" } } },
-  { digit: "6", label: "OPERATOR FILE", action: { type: "operatorFile" } },
+  { digit: "6", label: "USER SETTINGS", action: { type: "operatorFile" } },
 ];
 const MENU = [...LEFT, ...RIGHT];
 const MORE = " [...]";

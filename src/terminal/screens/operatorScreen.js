@@ -6,10 +6,15 @@ import { highlightFor } from "./docScreen";
 import KEYS from "./keys";
 
 // Constants:
+const INFO_TAB = "INFO";
 const OPTIONS_TAB = "OPTIONS";
-const SHORT = { USER: "USR", SHIP: "SHP", PROFILE: "PRF", [OPTIONS_TAB]: "OPT" };
-const TABS = [...SECTIONS.map(({ title }) => title), OPTIONS_TAB];
-const ORDER = [...SECTIONS.flatMap(({ fields }) => fields.map(({ field }) => field)), null];
+const SHORT = { [INFO_TAB]: "INF", PROFILE: "PRF", [OPTIONS_TAB]: "OPT" };
+const TABS = [
+  { label: INFO_TAB, fields: STATS.flatMap(({ fields }) => fields) },
+  ...SECTIONS.filter((section) => !STATS.includes(section)).map(({ title, fields }) => ({ label: title, fields })),
+  { label: OPTIONS_TAB, fields: [] },
+];
+const ORDER = [...TABS.flatMap(({ fields }) => fields.map(({ field }) => field)), null];
 const LEADER = 12;
 const MARGIN = 1;
 const COLUMN_GAP = 2;
@@ -35,9 +40,7 @@ const optionsFor = (operator) =>
     digit: String(index + 1),
   }));
 
-const sectionOf = (field) => SECTIONS.find(({ fields }) => fields.some((entry) => entry.field === field));
-
-const firstField = (title) => SECTIONS.find((section) => section.title === title)?.fields[0].field ?? null;
+const tabOf = (field) => TABS.find(({ fields }) => fields.some((entry) => entry.field === field)) ?? TABS.at(-1);
 
 const fieldLines = ({ field, value, label = "", indent, width, focused, selection, caret }) => {
   const wrapped = wrapText(`${" ".repeat(indent)}${value}`, width);
@@ -151,10 +154,10 @@ const optionsLines = ({ cols, date, now, uptime, storage, settings, selected }) 
   ];
 };
 
-const fieldPage = ({ grid, top, fields, record, field, selection, scroll, keys }) => {
+const fieldPage = ({ grid, top, layout, field, selection, scroll, keys }) => {
   const caret = selection.backward ? selection.start : selection.end;
   const hasSelection = selection.start !== selection.end;
-  const { lines, cursor, wraps, neighbours } = sectionLines(fields, record, { cols: grid.cols, focus: field, selection, caret });
+  const { lines, cursor, wraps, neighbours } = layout({ cols: grid.cols, focus: field, selection, caret });
   const space = Math.max(1, contentRows(grid) - top.length);
   const target = cursor?.line ?? 0;
   const first = scrolledFirst(scroll, { auto: Math.max(0, target - space + 1), target, total: lines.length, space });
@@ -175,13 +178,13 @@ const fieldPage = ({ grid, top, fields, record, field, selection, scroll, keys }
 
 const operatorScreen = ({ grid, view, operator, selection, selected, scroll, date, now, uptime, storage }) => {
   const { cols } = grid;
-  const section = sectionOf(view.field);
+  const tab = tabOf(view.field);
   const tabs = tabRow(
-    TABS.map((label) => ({ label, short: SHORT[label], active: label === (section?.title ?? OPTIONS_TAB), action: { type: "field", field: firstField(label) } })),
+    TABS.map(({ label, fields }) => ({ label, short: SHORT[label], active: label === tab.label, action: { type: "field", field: fields[0]?.field ?? null } })),
     cols,
   );
 
-  if (!section) {
+  if (tab.label === OPTIONS_TAB) {
     const settings = optionsFor(operator);
     const lines = optionsLines({ cols, date, now, uptime, storage, settings, selected });
     const space = Math.max(1, contentRows(grid) - 2);
@@ -203,7 +206,15 @@ const operatorScreen = ({ grid, view, operator, selection, selected, scroll, dat
   }
 
   return {
-    ...fieldPage({ grid, top: [tabs, { text: "" }], fields: section.fields, record: operator, field: view.field, selection, scroll, keys: [KEYS.back, KEYS.field] }),
+    ...fieldPage({
+      grid,
+      top: [tabs, { text: "" }],
+      layout: (options) => (tab.label === INFO_TAB ? statsLines(operator, options) : sectionLines(tab.fields, operator, options)),
+      field: view.field,
+      selection,
+      scroll,
+      keys: [KEYS.back, KEYS.field],
+    }),
     order: ORDER,
   };
 };

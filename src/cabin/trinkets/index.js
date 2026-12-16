@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildCalculator } from "../buildProps";
 import buildAstroDuck from "./astroDuck";
+import buildDiceSet from "./diceSet";
 import buildFuzzyDice from "./fuzzyDice";
 import buildGhosts from "./ghosts";
 import { ease } from "./kit";
@@ -33,6 +34,7 @@ const DECOR = {
   "snow-globe": { build: buildSnowGlobe, size: 1.9 },
   "newtons-cradle": { build: buildNewtonsCradle, size: 1.8, turn: 0.3 },
   ghosts: { build: buildGhosts, size: 1.6 },
+  "dice-set": { build: buildDiceSet, size: 1.4 },
   "astro-duck": { build: buildAstroDuck, porthole: { x: -0.06, y: PORTHOLE_HEIGHT - 0.159, z: -0.01, turn: Math.PI / 2 + 0.9, roll: -0.4, size: 1.3 } },
   "fuzzy-dice": { build: buildFuzzyDice, porthole: { x: -0.06, y: PORTHOLE_HEIGHT + 0.215, z: 0.03, turn: 0.4 } },
 };
@@ -61,7 +63,7 @@ const footprint = ({ min, max }, size, angle) => {
   return { minX: Math.min(...xs), maxX: Math.max(...xs) };
 };
 
-const solid = (material) => !material.transparent && !material.isMeshBasicMaterial;
+const solid = (material) => !material.transparent && !material.transmission && !material.isMeshBasicMaterial;
 
 const still = (object) => {
   for (let node = object; node; node = node.parent) if (node.userData.moving) return false;
@@ -114,7 +116,7 @@ const createDecor = ({ porthole, sounds, materials }) => {
     holder.traverse((object) => {
       if (!object.isMesh) return;
       object.receiveShadow = true;
-      object.castShadow = !spot && still(object) && [object.material].flat().every(solid);
+      object.castShadow = !spot && still(object) && (object.userData.solidShadow || [object.material].flat().every(solid));
       object.userData.noShadow = true;
     });
 

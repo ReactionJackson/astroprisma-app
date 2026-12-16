@@ -20,6 +20,7 @@ const HEAD_EASING = 1.4;
 const MAX_PIXEL_RATIO = 1.25;
 const HIDDEN_COVERAGE = 0.9;
 const MSAA_SAMPLES = 4;
+const TRANSMISSION_SCALE = 0.5;
 
 const warmUp = (renderer, scene, camera, target) => {
   renderer.setRenderTarget(target);
@@ -70,6 +71,7 @@ const createCabin = (canvas, { onParallax, sounds }) => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
+  renderer.transmissionResolutionScale = TRANSMISSION_SCALE;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;

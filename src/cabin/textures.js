@@ -25,6 +25,12 @@ const STENCILS = [
   "PRESS 2.1 BAR",
 ];
 
+const PLATE_LINES = ["MFG 2291-C", "LOT 0447", "MAX 2.4 BAR", "INSP 07/88", "TORQUE 18NM", "GRADE T6", "REV D"];
+const PANEL_PREFIXES = ["P", "H", "B", "F", "K", "S"];
+const RIVET_SPACING = 13;
+const BUSY_PANEL = 70000;
+const VENT_MAX = { width: 230, height: 150 };
+
 const READOUT_WORDS = ["NAV", "O2", "CO2", "PWR", "AUX", "HULL", "TEMP", "RAD", "FUEL", "COMMS", "GRAV", "SYNC"];
 const READOUT_STATES = ["OK", "NOMINAL", "STBY", "ACTIVE", "LOW", "HOLD", "--"];
 const PAINTS = ["rgba(165, 112, 48, 0.55)", "rgba(58, 96, 96, 0.55)", "rgba(122, 48, 40, 0.55)", "rgba(92, 98, 70, 0.55)"];
@@ -85,27 +91,46 @@ const line = (context, fromX, fromY, toX, toY, style, width) => {
   context.stroke();
 };
 
-const createSurface = (size, base, roughness) => {
-  const layers = { colour: createCanvas(size), height: createCanvas(size), rough: createCanvas(size) };
-  const fills = { colour: base, height: grey(0.5), rough: grey(roughness) };
+const packMetal = (rough, metal) => {
+  const { width, height } = rough.canvas;
+  const packed = rough.getImageData(0, 0, width, height);
+  const source = metal.getImageData(0, 0, width, height).data;
+  for (let index = 2; index < source.length; index += 4) packed.data[index] = source[index];
+  rough.putImageData(packed, 0, 0);
+};
 
-  Object.entries(layers).forEach(([name, { context }]) => {
-    context.fillStyle = fills[name];
-    context.fillRect(0, 0, size, size);
-  });
+const createSurface = (size, base, roughness, { scale = 1, metal = 1 } = {}) => {
+  const fills = { colour: base, height: grey(0.5), rough: grey(roughness), metal: grey(metal) };
+  const layers = Object.fromEntries(
+    Object.entries(fills).map(([name, fill]) => {
+      const layer = createCanvas(size * scale);
+      layer.context.scale(scale, scale);
+      layer.context.fillStyle = fill;
+      layer.context.fillRect(0, 0, size, size);
+      return [name, layer];
+    }),
+  );
 
   return {
     size,
     colour: layers.colour.context,
     height: layers.height.context,
     rough: layers.rough.context,
-    toMaps: () => ({
-      map: toTexture(layers.colour.canvas, { repeat: true }),
-      bumpMap: toTexture(layers.height.canvas, { repeat: true, data: true }),
-      roughnessMap: toTexture(layers.rough.canvas, { repeat: true, data: true }),
-    }),
+    metal: layers.metal.context,
+    toMaps: () => {
+      packMetal(layers.rough.context, layers.metal.context);
+      const surfaceMap = toTexture(layers.rough.canvas, { repeat: true, data: true });
+      return {
+        map: toTexture(layers.colour.canvas, { repeat: true }),
+        bumpMap: toTexture(layers.height.canvas, { repeat: true, data: true }),
+        roughnessMap: surfaceMap,
+        metalnessMap: surfaceMap,
+      };
+    },
   };
 };
+
+const allLayers = (surface) => [surface.colour, surface.height, surface.rough, surface.metal];
 
 const speckle = (surface, count) => {
   for (let index = 0; index < count; index += 1) {
@@ -164,6 +189,7 @@ const scratches = (surface, count) => {
     line(surface.colour, x, y, toX, toY, `rgba(220, 220, 215, ${random(0.04, 0.14)})`, random(0.6, 1.6));
     line(surface.rough, x, y, toX, toY, "rgba(0, 0, 0, 0.35)", 1.5);
     line(surface.height, x, y, toX, toY, "rgba(0, 0, 0, 0.25)", 1);
+    line(surface.metal, x, y, toX, toY, "rgba(255, 255, 255, 0.6)", 1.2);
   }
 };
 
@@ -251,11 +277,259 @@ const drawStripes = (surface, x, y, width, height) => {
 
 const drawVents = (surface, x, y, width, height) => {
   const slots = Math.floor((height - 40) / 14);
+  [
+    [surface.colour, "rgba(0, 0, 0, 0.6)", 3],
+    [surface.height, grey(0.2), 4],
+  ].forEach(([context, style, weight]) => {
+    context.strokeStyle = style;
+    context.lineWidth = weight;
+    context.strokeRect(x + 18, y + 14, width - 36, height - 28);
+  });
   for (let slot = 0; slot < slots; slot += 1) {
     surface.colour.fillStyle = "rgba(0, 0, 0, 0.75)";
     surface.colour.fillRect(x + 28, y + 24 + slot * 14, width - 56, 6);
     surface.height.fillStyle = grey(0.1);
     surface.height.fillRect(x + 28, y + 24 + slot * 14, width - 56, 6);
+  }
+};
+
+const pitting = (surface, count) => {
+  for (let index = 0; index < count; index += 1) {
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
+    const radius = random(0.4, 1.5);
+    circle(surface.height, x, y, radius, grey(0.4));
+    circle(surface.colour, x, y, radius, "rgba(0, 0, 0, 0.14)");
+  }
+};
+
+const rivet = (surface, x, y, radius) => {
+  const head = surface.colour.createRadialGradient(x - radius * 0.4, y - radius * 0.4, 0, x, y, radius);
+  const dome = surface.height.createRadialGradient(x, y, 0, x, y, radius);
+
+  head.addColorStop(0, "rgba(160, 162, 166, 0.95)");
+  head.addColorStop(1, "rgba(38, 40, 44, 0.95)");
+  dome.addColorStop(0, grey(0.88));
+  dome.addColorStop(1, grey(0.52));
+  circle(surface.colour, x + radius * 0.3, y + radius * 0.45, radius * 1.2, "rgba(0, 0, 0, 0.4)");
+  circle(surface.colour, x, y, radius, head);
+  circle(surface.height, x, y, radius, dome);
+  circle(surface.rough, x, y, radius, grey(0.36));
+  circle(surface.metal, x, y, radius, grey(0.85));
+};
+
+const rivetRow = (surface, fromX, fromY, toX, toY, radius = 2.4) => {
+  const count = Math.max(2, Math.round(Math.hypot(toX - fromX, toY - fromY) / RIVET_SPACING));
+  for (let step = 0; step <= count; step += 1) {
+    rivet(surface, fromX + ((toX - fromX) * step) / count, fromY + ((toY - fromY) * step) / count, radius);
+  }
+};
+
+const streak = (surface, x, y) => {
+  const length = random(18, 90);
+  const width = random(2, 5);
+  const run = surface.colour.createLinearGradient(x, y, x, y + length);
+
+  run.addColorStop(0, `rgba(112, 58, 22, ${random(0.25, 0.5)})`);
+  run.addColorStop(1, "rgba(112, 58, 22, 0)");
+  surface.colour.fillStyle = run;
+  surface.colour.fillRect(x - width / 2, y, width, length);
+  surface.rough.fillStyle = "rgba(255, 255, 255, 0.25)";
+  surface.rough.fillRect(x - width / 2, y, width, length * 0.7);
+  surface.metal.fillStyle = "rgba(0, 0, 0, 0.35)";
+  surface.metal.fillRect(x - width / 2, y, width, length * 0.7);
+};
+
+const weld = (surface, fromX, fromY, toX, toY) => {
+  const length = Math.hypot(toX - fromX, toY - fromY);
+  const angle = Math.atan2(toY - fromY, toX - fromX);
+
+  line(surface.colour, fromX, fromY, toX, toY, "rgba(130, 84, 40, 0.16)", 16);
+  line(surface.colour, fromX, fromY, toX, toY, "rgba(70, 80, 150, 0.16)", 9);
+  line(surface.rough, fromX, fromY, toX, toY, grey(0.42), 7);
+  line(surface.metal, fromX, fromY, toX, toY, grey(0.85), 7);
+  for (let step = 0; step < length; step += 2.2) {
+    const x = fromX + ((toX - fromX) * step) / length + random(-0.4, 0.4);
+    const y = fromY + ((toY - fromY) * step) / length + random(-0.4, 0.4);
+    const ripple = surface.height.createRadialGradient(x, y, 0, x, y, 3.4);
+    ripple.addColorStop(0, grey(0.74));
+    ripple.addColorStop(1, grey(0.5));
+    [surface.height, surface.colour].forEach((context) => {
+      context.save();
+      context.translate(x, y);
+      context.rotate(angle);
+      context.translate(-x, -y);
+      context.fillStyle = context === surface.height ? ripple : `rgba(${chance() < 0.5 ? "95, 92, 88" : "58, 56, 54"}, 0.75)`;
+      context.beginPath();
+      context.ellipse(x, y, 2.2, 3.4, 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
+  }
+};
+
+const edgeWear = (surface, x, y, width, height) => {
+  [
+    [x + 5, y + 5, x + width - 5, y + 5],
+    [x + width - 5, y + 5, x + width - 5, y + height - 5],
+    [x + 5, y + height - 5, x + width - 5, y + height - 5],
+    [x + 5, y + 5, x + 5, y + height - 5],
+  ].forEach(([fromX, fromY, toX, toY]) => {
+    for (let along = random(0, 0.1); along < 1; along += random(0.06, 0.24)) {
+      const span = random(0.02, 0.1);
+      const end = Math.min(1, along + span);
+      const startX = fromX + (toX - fromX) * along;
+      const startY = fromY + (toY - fromY) * along;
+      const endX = fromX + (toX - fromX) * end;
+      const endY = fromY + (toY - fromY) * end;
+      const weight = random(0.8, 2.8);
+      line(surface.colour, startX, startY, endX, endY, `rgba(178, 180, 182, ${random(0.18, 0.5)})`, weight);
+      line(surface.metal, startX, startY, endX, endY, grey(0.95), weight);
+      line(surface.rough, startX, startY, endX, endY, grey(0.28), weight);
+    }
+  });
+};
+
+const drawPanelNumber = (surface, x, y) => {
+  const number = String(Math.floor(random(1, 99))).padStart(2, "0");
+  const suffix = chance() < 0.3 ? pick(["A", "B", "C"]) : "";
+
+  surface.colour.font = 'bold 12px "Courier New", monospace';
+  surface.colour.textBaseline = "top";
+  surface.colour.fillStyle = `rgba(214, 206, 184, ${random(0.3, 0.55)})`;
+  surface.colour.fillText(`${pick(PANEL_PREFIXES)}-${number}${suffix}`, x, y);
+};
+
+const drawDataPlate = (surface, x, y, width, height) => {
+  const lines = Math.floor((height - 10) / 7);
+
+  surface.colour.fillStyle = "rgba(156, 146, 116, 0.9)";
+  surface.colour.fillRect(x, y, width, height);
+  surface.colour.strokeStyle = "rgba(30, 28, 24, 0.8)";
+  surface.colour.lineWidth = 0.8;
+  surface.colour.strokeRect(x + 3, y + 3, width - 6, height - 6);
+  surface.colour.font = 'bold 5.5px "Courier New", monospace';
+  surface.colour.textBaseline = "top";
+  surface.colour.fillStyle = "rgba(28, 26, 22, 0.85)";
+  for (let row = 0; row < lines; row += 1) surface.colour.fillText(pick(PLATE_LINES), x + 6, y + 6 + row * 7, width - 12);
+  surface.height.fillStyle = grey(0.6);
+  surface.height.fillRect(x, y, width, height);
+  surface.rough.fillStyle = grey(0.4);
+  surface.rough.fillRect(x, y, width, height);
+  surface.metal.fillStyle = grey(0.9);
+  surface.metal.fillRect(x, y, width, height);
+  [
+    [x + 2.5, y + 2.5],
+    [x + width - 2.5, y + 2.5],
+    [x + 2.5, y + height - 2.5],
+    [x + width - 2.5, y + height - 2.5],
+  ].forEach(([rivetX, rivetY]) => rivet(surface, rivetX, rivetY, 1.4));
+};
+
+const drawPatch = (surface, x, y, width, height) => {
+  surface.colour.fillStyle = `rgba(${chance() < 0.5 ? "70, 72, 78" : "48, 50, 54"}, 0.9)`;
+  surface.colour.fillRect(x, y, width, height);
+  line(surface.colour, x, y + height + 1, x + width + 1, y + height + 1, "rgba(0, 0, 0, 0.6)", 2.5);
+  line(surface.colour, x + width + 1, y, x + width + 1, y + height + 1, "rgba(0, 0, 0, 0.6)", 2.5);
+  line(surface.colour, x, y, x + width, y, "rgba(255, 255, 255, 0.12)", 1.2);
+  surface.height.fillStyle = grey(0.62);
+  surface.height.fillRect(x, y, width, height);
+  surface.rough.fillStyle = grey(random(0.4, 0.6));
+  surface.rough.fillRect(x, y, width, height);
+  surface.metal.fillStyle = grey(0.6);
+  surface.metal.fillRect(x, y, width, height);
+  edgeWear(surface, x - 4, y - 4, width + 8, height + 8);
+  rivetRow(surface, x + 5, y + 5, x + width - 5, y + 5, 1.9);
+  rivetRow(surface, x + 5, y + height - 5, x + width - 5, y + height - 5, 1.9);
+  rivetRow(surface, x + 5, y + 5, x + 5, y + height - 5, 1.9);
+  rivetRow(surface, x + width - 5, y + 5, x + width - 5, y + height - 5, 1.9);
+};
+
+const drawHatch = (surface, x, y, width, height) => {
+  const slotWidth = Math.min(46, width * 0.4);
+  const slotX = x + (width - slotWidth) / 2;
+
+  [
+    [surface.colour, "rgba(0, 0, 0, 0.75)", 2.6],
+    [surface.height, grey(0.14), 3.2],
+    [surface.rough, grey(0.9), 3],
+  ].forEach(([context, style, weight]) => {
+    context.strokeStyle = style;
+    context.lineWidth = weight;
+    context.beginPath();
+    context.roundRect(x, y, width, height, 9);
+    context.stroke();
+  });
+  line(surface.colour, x + 8, y + 2.5, x + width - 8, y + 2.5, "rgba(255, 255, 255, 0.1)", 1.2);
+  [surface.colour, surface.height].forEach((context) => {
+    context.fillStyle = context === surface.colour ? "rgba(0, 0, 0, 0.7)" : grey(0.2);
+    context.beginPath();
+    context.roundRect(slotX, y + 14, slotWidth, 12, 6);
+    context.fill();
+  });
+  line(surface.colour, slotX + 6, y + 18, slotX + slotWidth - 6, y + 18, "rgba(190, 192, 195, 0.55)", 2.2);
+  line(surface.metal, slotX + 6, y + 18, slotX + slotWidth - 6, y + 18, grey(0.95), 2.2);
+  [0.25, 0.75].forEach((along) => {
+    const hingeY = y + height * along - 9;
+    surface.colour.fillStyle = "rgba(24, 25, 28, 0.85)";
+    surface.colour.fillRect(x - 3, hingeY, 7, 18);
+    surface.height.fillStyle = grey(0.66);
+    surface.height.fillRect(x - 3, hingeY, 7, 18);
+    line(surface.colour, x - 2, hingeY + 1, x - 2, hingeY + 17, "rgba(255, 255, 255, 0.15)", 1);
+  });
+  if (height > 80) drawStencil(surface, pick(["ACCESS", "SVC", "FILTER", "FUSES"]), x + 12, y + height - 26, 13);
+};
+
+const drawTape = (surface, x, y, length, angle) => {
+  const width = random(9, 13);
+  const jags = Array.from({ length: 14 }, () => random(-2.5, 2.5));
+  const edge = (step) => -width / 2 + (width * (step % 7)) / 6;
+
+  allLayers(surface).forEach((context) => {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+  });
+  [
+    [surface.colour, `rgba(${chance() < 0.6 ? "150, 150, 144" : "176, 150, 60"}, 0.88)`],
+    [surface.height, grey(0.56)],
+    [surface.rough, grey(0.48)],
+    [surface.metal, grey(0)],
+  ].forEach(([context, style]) => {
+    context.fillStyle = style;
+    context.beginPath();
+    context.moveTo(jags[7], -width / 2);
+    for (let step = 0; step < 7; step += 1) context.lineTo(length + jags[step], edge(step));
+    for (let step = 13; step >= 7; step -= 1) context.lineTo(jags[step], edge(step));
+    context.fill();
+  });
+  for (let thread = -width / 2 + 1.5; thread < width / 2; thread += 1.8) line(surface.colour, 0, thread, length, thread, "rgba(0, 0, 0, 0.05)", 0.6);
+  surface.colour.fillStyle = "rgba(40, 38, 34, 0.25)";
+  surface.colour.fillRect(0, -width / 2, length, width);
+  surface.colour.fillStyle = "rgba(20, 20, 24, 0.75)";
+  surface.colour.font = '9px "Marker Felt", "Comic Sans MS", cursive';
+  surface.colour.textBaseline = "middle";
+  if (chance() < 0.6) surface.colour.fillText(pick(["DO NOT OPEN", "TEMP FIX", "LEAK?", "CHK 3RD SHIFT", "NOPE"]), 6, 0.5, length - 12);
+  allLayers(surface).forEach((context) => context.restore());
+};
+
+const decorate = (surface, x, y, width, height) => {
+  const feature = chance();
+  if (feature < 0.12 && width > 140 && height > 90) {
+    const ventWidth = Math.min(width, VENT_MAX.width);
+    const ventHeight = Math.min(height, VENT_MAX.height);
+    drawVents(surface, x + (width - ventWidth) / 2, y + (height - ventHeight) / 2, ventWidth, ventHeight);
+  } else if (feature < 0.36 && width > 170) {
+    drawStencil(surface, pick(STENCILS), x + 22, y + random(26, Math.max(30, height - 50)), Math.round(random(18, 28)));
+  } else if (feature < 0.45 && width > 110 && height > 90) {
+    drawSticker(surface, x + random(20, width - 100), y + random(20, height - 70), 76, 48);
+  } else if (feature < 0.51 && width > 120) drawStripes(surface, x + 12, y + height - 34, width - 24, 18);
+  else if (feature < 0.62 && width > 120 && height > 120) {
+    drawHatch(surface, x + 26, y + 30, width - 52, height - 60);
+  } else if (feature < 0.72 && width > 90 && height > 70) {
+    drawPatch(surface, x + random(22, width * 0.4), y + random(22, height * 0.4), random(34, width * 0.45), random(26, height * 0.45));
+  } else if (feature < 0.8 && width > 80 && height > 60) {
+    drawDataPlate(surface, x + random(22, width - 76), y + random(24, height - 52), 54, 30);
   }
 };
 
@@ -272,7 +546,16 @@ const drawPanel = (surface, x, y, width, height) => {
   surface.height.fillRect(x + 4, y + 4, width - 8, height - 8);
   surface.rough.fillStyle = paint ? grey(0.55) : grey(random(0.45, 0.78));
   surface.rough.fillRect(x + 4, y + 4, width - 8, height - 8);
+  surface.metal.fillStyle = paint ? grey(0.12) : grey(random(0.36, 0.6));
+  surface.metal.fillRect(x + 4, y + 4, width - 8, height - 8);
+
+  const settle = surface.colour.createLinearGradient(0, y + height * 0.55, 0, y + height);
+  settle.addColorStop(0, "rgba(14, 10, 6, 0)");
+  settle.addColorStop(1, `rgba(14, 10, 6, ${random(0.08, 0.3)})`);
+  surface.colour.fillStyle = settle;
+  surface.colour.fillRect(x + 4, y + height * 0.55, width - 8, height * 0.45 - 4);
   drawSeam(surface, x, y, width, height);
+  edgeWear(surface, x, y, width, height);
 
   for (let chip = 0; chip < (width + height) / 14; chip += 1) {
     const onSide = chance() < 0.5;
@@ -282,24 +565,41 @@ const drawPanel = (surface, x, y, width, height) => {
     surface.colour.fillRect(chipX, chipY, random(1, 5), random(1, 4));
     surface.rough.fillStyle = grey(0.3);
     surface.rough.fillRect(chipX, chipY, 3, 3);
+    surface.metal.fillStyle = grey(0.9);
+    surface.metal.fillRect(chipX, chipY, 3, 3);
   }
 
-  if (chance() < 0.65) {
+  const fixing = chance();
+  if (fixing < 0.45) {
     [
       [x + 15, y + 15],
       [x + width - 15, y + 15],
       [x + 15, y + height - 15],
       [x + width - 15, y + height - 15],
-    ].forEach(([screwX, screwY]) => drawScrew(surface, screwX, screwY, 5));
+    ].forEach(([screwX, screwY]) => {
+      if (chance() < 0.3) streak(surface, screwX, screwY + 4);
+      drawScrew(surface, screwX, screwY, 5);
+    });
+  } else if (fixing < 0.8) {
+    rivetRow(surface, x + 11, y + 11, x + width - 11, y + 11);
+    rivetRow(surface, x + 11, y + height - 11, x + width - 11, y + height - 11);
+    rivetRow(surface, x + 11, y + 11 + RIVET_SPACING, x + 11, y + height - 11 - RIVET_SPACING);
+    rivetRow(surface, x + width - 11, y + 11 + RIVET_SPACING, x + width - 11, y + height - 11 - RIVET_SPACING);
   }
+  if (chance() < 0.24 && height > 80) {
+    const joint = y + height * random(0.3, 0.7);
+    weld(surface, x + 9, joint, x + width - 9, joint);
+  }
+  if (chance() < 0.5 && width > 70 && height > 44) drawPanelNumber(surface, x + 24, y + 9);
 
-  const feature = chance();
-  if (feature < 0.16 && width > 140 && height > 90) drawVents(surface, x, y, width, height);
-  else if (feature < 0.46 && width > 170) {
-    drawStencil(surface, pick(STENCILS), x + 22, y + random(26, Math.max(30, height - 50)), Math.round(random(18, 28)));
-  } else if (feature < 0.58 && width > 110 && height > 90) {
-    drawSticker(surface, x + random(20, width - 100), y + random(20, height - 70), 76, 48);
-  } else if (feature < 0.64 && width > 120) drawStripes(surface, x + 12, y + height - 34, width - 24, 18);
+  if (width * height < BUSY_PANEL) decorate(surface, x, y, width, height);
+  else if (width > height) {
+    decorate(surface, x, y, width / 2, height);
+    decorate(surface, x + width / 2, y, width / 2, height);
+  } else {
+    decorate(surface, x, y, width, height / 2);
+    decorate(surface, x, y + height / 2, width, height / 2);
+  }
 };
 
 const splitPanels = (surface, x, y, width, height, depth) => {
@@ -322,9 +622,13 @@ const splitPanels = (surface, x, y, width, height, depth) => {
 };
 
 export const createHullMaps = () => {
-  const surface = createSurface(1024, "#3a3c41", 0.62);
+  const surface = createSurface(1024, "#3a3c41", 0.62, { scale: 2, metal: 0.45 });
   speckle(surface, 7000);
+  pitting(surface, 9000);
   splitPanels(surface, 0, 0, surface.size, surface.size, 0);
+  for (let strip = 0; strip < 7; strip += 1) {
+    drawTape(surface, random(60, surface.size - 200), random(60, surface.size - 60), random(40, 120), random(-0.5, 0.5));
+  }
   grime(surface, 55);
   drips(surface, 90);
   scratches(surface, 260);
@@ -358,8 +662,105 @@ export const createBrushedMaps = () => {
   return surface.toMaps();
 };
 
+const coffeeRing = (context, x, y, radius, strength) => {
+  const start = random(0, Math.PI * 2);
+  const sweep = random(3.8, 6.3);
+  context.strokeStyle = `rgba(74, 42, 16, ${strength})`;
+  context.lineWidth = random(1.6, 3.2);
+  context.beginPath();
+  context.arc(x, y, radius, start, start + sweep);
+  context.stroke();
+  context.strokeStyle = `rgba(74, 42, 16, ${strength * 0.45})`;
+  context.lineWidth = 1;
+  context.beginPath();
+  context.arc(x + random(-3, 3), y + random(-3, 3), radius * random(0.92, 0.97), start + 0.4, start + sweep * 0.8);
+  context.stroke();
+  circle(context, x, y, radius, `rgba(84, 50, 20, ${strength * 0.12})`);
+  if (chance() < 0.5) circle(context, x + Math.cos(start) * radius * 1.3, y + Math.sin(start) * radius * 1.3, random(2, 5), `rgba(74, 42, 16, ${strength * 0.7})`);
+};
+
+const smudges = (surface, count) => {
+  for (let index = 0; index < count; index += 1) {
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
+    const radius = random(8, 26);
+    const print = surface.rough.createRadialGradient(x, y, 0, x, y, radius);
+    print.addColorStop(0, "rgba(0, 0, 0, 0.22)");
+    print.addColorStop(1, "rgba(0, 0, 0, 0)");
+    surface.rough.fillStyle = print;
+    surface.rough.beginPath();
+    surface.rough.ellipse(x, y, radius, radius * 0.7, random(0, Math.PI), 0, Math.PI * 2);
+    surface.rough.fill();
+  }
+};
+
+const dents = (surface, count) => {
+  for (let index = 0; index < count; index += 1) {
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
+    const radius = random(1.5, 5);
+    const dent = surface.height.createRadialGradient(x, y, 0, x, y, radius);
+    dent.addColorStop(0, grey(0.3));
+    dent.addColorStop(1, "rgba(128, 128, 128, 0)");
+    surface.height.fillStyle = dent;
+    surface.height.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    circle(surface.metal, x, y, radius * 0.6, "rgba(255, 255, 255, 0.5)");
+  }
+};
+
+const inkMarks = (surface, count) => {
+  for (let index = 0; index < count; index += 1) {
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
+    const ink = chance() < 0.6 ? "rgba(26, 36, 92, 0.5)" : "rgba(14, 14, 18, 0.55)";
+    if (chance() < 0.5) {
+      circle(surface.colour, x, y, random(0.8, 2.4), ink);
+      continue;
+    }
+    surface.colour.strokeStyle = ink;
+    surface.colour.lineWidth = random(0.8, 1.6);
+    surface.colour.beginPath();
+    surface.colour.moveTo(x, y);
+    for (let step = 1; step < 6; step += 1) surface.colour.lineTo(x + step * random(3, 8), y + random(-5, 5));
+    surface.colour.stroke();
+  }
+};
+
+const scorch = (surface, x, y, radius) => {
+  const burn = surface.colour.createRadialGradient(x, y, 0, x, y, radius);
+  burn.addColorStop(0, "rgba(10, 6, 2, 0.85)");
+  burn.addColorStop(0.45, "rgba(48, 26, 10, 0.55)");
+  burn.addColorStop(0.75, "rgba(110, 80, 40, 0.18)");
+  burn.addColorStop(1, "rgba(110, 80, 40, 0)");
+  surface.colour.fillStyle = burn;
+  surface.colour.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  circle(surface.rough, x, y, radius * 0.7, "rgba(255, 255, 255, 0.4)");
+  circle(surface.metal, x, y, radius * 0.7, "rgba(0, 0, 0, 0.6)");
+  circle(surface.height, x, y, radius * 0.35, grey(0.44));
+};
+
+const tapeResidue = (surface, count) => {
+  for (let index = 0; index < count; index += 1) {
+    const x = chance() * surface.size;
+    const y = chance() * surface.size;
+    const width = random(40, 110);
+    const height = random(10, 16);
+    surface.colour.save();
+    surface.colour.translate(x, y);
+    surface.colour.rotate(random(-0.6, 0.6));
+    surface.colour.fillStyle = "rgba(140, 132, 110, 0.12)";
+    surface.colour.fillRect(0, 0, width, height);
+    surface.colour.strokeStyle = "rgba(20, 18, 14, 0.2)";
+    surface.colour.lineWidth = 1;
+    surface.colour.strokeRect(0, 0, width, height);
+    surface.colour.restore();
+    surface.rough.fillStyle = "rgba(255, 255, 255, 0.25)";
+    surface.rough.fillRect(x, y, width * 0.8, height);
+  }
+};
+
 export const createDeskMaps = () => {
-  const surface = createSurface(1024, "#55575c", 0.5);
+  const surface = createSurface(1024, "#55575c", 0.5, { scale: 2, metal: 0.25 });
   const { size } = surface;
 
   brush(surface, 4000);
@@ -381,29 +782,101 @@ export const createDeskMaps = () => {
     ].forEach(([x, y]) => drawScrew(surface, x, y, 6));
   }
 
-  for (let ring = 0; ring < 3; ring += 1) {
+  for (let ring = 0; ring < 5; ring += 1) {
     const x = random(150, size - 150);
     const y = random(150, size - 150);
-    const radius = random(32, 44);
-    const start = random(0, Math.PI * 2);
-    surface.colour.strokeStyle = `rgba(78, 46, 20, ${random(0.25, 0.45)})`;
-    surface.colour.lineWidth = random(2, 5);
-    surface.colour.beginPath();
-    surface.colour.arc(x, y, radius, start, start + random(3.5, 6));
-    surface.colour.stroke();
-    circle(surface.colour, x, y, radius, "rgba(78, 46, 20, 0.05)");
+    const radius = random(30, 44);
+    coffeeRing(surface.colour, x, y, radius, random(0.25, 0.5));
     surface.rough.strokeStyle = "rgba(255, 255, 255, 0.4)";
     surface.rough.lineWidth = 5;
     surface.rough.beginPath();
-    surface.rough.arc(x, y, radius, start, start + 5);
+    surface.rough.arc(x, y, radius, 0, Math.PI * 2);
     surface.rough.stroke();
   }
 
   drawStencil(surface, "NAV STATION 02", 70, size - 100, 26);
   drawSticker(surface, size - 190, 80, 96, 60);
+  tapeResidue(surface, 4);
+  inkMarks(surface, 30);
+  scorch(surface, random(200, size - 200), random(200, size - 200), random(10, 16));
+  smudges(surface, 60);
+  dents(surface, 50);
   scratches(surface, 420);
+  for (let scuff = 0; scuff < 900; scuff += 1) {
+    const x = chance() * size;
+    const y = chance() * size;
+    const angle = random(0, Math.PI);
+    const length = random(2, 12);
+    line(surface.colour, x, y, x + Math.cos(angle) * length, y + Math.sin(angle) * length, `rgba(210, 210, 205, ${random(0.03, 0.08)})`, 0.5);
+    line(surface.metal, x, y, x + Math.cos(angle) * length, y + Math.sin(angle) * length, "rgba(255, 255, 255, 0.4)", 0.6);
+  }
   grime(surface, 22);
   return surface.toMaps();
+};
+
+export const createEnamelMaps = () => {
+  const { canvas, context } = createCanvas(512, 256);
+  const rough = createCanvas(512, 256);
+
+  context.fillStyle = "#ece8dc";
+  context.fillRect(0, 0, 512, 256);
+  rough.context.fillStyle = grey(0.18);
+  rough.context.fillRect(0, 0, 512, 256);
+  for (let speck = 0; speck < 1400; speck += 1) {
+    context.fillStyle = `rgba(${chance() < 0.7 ? "40, 50, 80" : "120, 110, 90"}, ${random(0.05, 0.2)})`;
+    context.fillRect(chance() * 512, chance() * 256, random(0.6, 1.8), random(0.6, 1.8));
+  }
+  context.fillStyle = "#1d3566";
+  context.fillRect(0, 0, 512, 14);
+  context.fillRect(0, 246, 512, 10);
+  context.font = 'bold 22px "Courier New", monospace';
+  context.textAlign = "center";
+  context.fillStyle = "rgba(29, 53, 102, 0.9)";
+  context.fillText("DECK 04", 128, 118);
+  context.font = 'bold 13px "Courier New", monospace';
+  context.fillText("GALLEY · DO NOT REMOVE", 128, 140);
+  for (let chip = 0; chip < 16; chip += 1) {
+    const nearRim = chance() < 0.6;
+    const x = chance() * 512;
+    const y = nearRim ? random(4, 26) : random(30, 240);
+    const radius = random(1.5, nearRim ? 6 : 4);
+    context.fillStyle = "#1a1b1e";
+    context.beginPath();
+    for (let step = 0; step < 9; step += 1) {
+      const angle = (step / 9) * Math.PI * 2;
+      const reach = radius * random(0.6, 1.2);
+      context.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach * 0.8);
+    }
+    context.fill();
+    circle(context, x, y, radius * 1.25, "rgba(110, 70, 40, 0.15)");
+    circle(rough.context, x, y, radius * 1.1, grey(0.7));
+  }
+
+  return { map: toTexture(canvas), roughnessMap: toTexture(rough.canvas, { data: true }) };
+};
+
+export const createCremaTexture = () => {
+  const { canvas, context } = createCanvas(256);
+  const crema = context.createRadialGradient(128, 128, 60, 128, 128, 128);
+
+  crema.addColorStop(0, "#160a04");
+  crema.addColorStop(0.75, "#2a1408");
+  crema.addColorStop(0.93, "#6e4424");
+  crema.addColorStop(1, "#a0703e");
+  context.fillStyle = crema;
+  context.fillRect(0, 0, 256, 256);
+  for (let bubble = 0; bubble < 90; bubble += 1) {
+    const angle = random(0, Math.PI * 2);
+    const reach = random(96, 124);
+    circle(context, 128 + Math.cos(angle) * reach, 128 + Math.sin(angle) * reach, random(0.8, 2.4), "rgba(190, 150, 100, 0.35)");
+  }
+  return toTexture(canvas);
+};
+
+export const createRingTexture = () => {
+  const { canvas, context } = createCanvas(256);
+  coffeeRing(context, 128, 128, 104, 0.55);
+  return toTexture(canvas);
 };
 
 export const createGaugeFace = (label) => {
@@ -905,7 +1378,7 @@ const SCREEN_DRAWERS = {
   },
 };
 
-export const createScreen = (kind, palette, width = 320, height = 240) => {
+export const createScreen = (kind, palette, width = 320, height = 240, { scanlines = true } = {}) => {
   const { canvas, context } = createCanvas(width, height);
   const texture = toTexture(canvas);
   const state = {};
@@ -917,7 +1390,7 @@ export const createScreen = (kind, palette, width = 320, height = 240) => {
     SCREEN_DRAWERS[kind](context, width, height, PALETTES[palette], state, time);
     context.restore();
     context.fillStyle = "rgba(0, 0, 0, 0.3)";
-    for (let y = 0; y < height; y += 3) context.fillRect(0, y, width, 1);
+    if (scanlines) for (let y = 0; y < height; y += 3) context.fillRect(0, y, width, 1);
     texture.needsUpdate = true;
   };
 

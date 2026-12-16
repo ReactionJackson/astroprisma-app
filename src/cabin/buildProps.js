@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import stickerArt from "../assets/astroprisma-compatible.png";
+import { createCrtMaterial, createGlass } from "./crtGlass";
 import {
   chance,
   createCalculatorFace,
@@ -16,6 +17,9 @@ import {
 } from "./textures";
 
 const AXIS_X = new THREE.Vector3(1, 0, 0);
+const CRT = { side: 0.014, chin: 0.032, depth: 0.045, lip: 0.007, bevel: 0.0025, radius: 0.006, bulge: 0.0045, gain: 1.9 };
+const LARGE_SCREEN = 0.18;
+const CHIN_SLOTS = 5;
 const UNIT = new THREE.Vector3(1, 1, 1);
 const CALCULATOR = { width: 0.092, height: 0.012, length: 0.162 };
 const STICKER_SIZE = 0.065;
@@ -102,17 +106,83 @@ const screws = (width, height, z, materials) =>
 export const glowing = (colour, strength) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(strength), toneMapped: false });
 
-export const buildScreen = ({ kind, palette, width, height }, materials) => {
-  const screen = createScreen(kind, palette, 256, Math.round((256 * height) / width));
+const roundedRect = (path, x, y, width, height, radius) => {
+  path.moveTo(x + radius, y);
+  path.lineTo(x + width - radius, y);
+  path.quadraticCurveTo(x + width, y, x + width, y + radius);
+  path.lineTo(x + width, y + height - radius);
+  path.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+  path.lineTo(x + radius, y + height);
+  path.quadraticCurveTo(x, y + height, x, y + height - radius);
+  path.lineTo(x, y + radius);
+  path.quadraticCurveTo(x, y, x + radius, y);
+  return path;
+};
+
+const merged = (geometries, material) => new THREE.Mesh(mergeGeometries(geometries), material);
+
+const buildCrtCasing = (width, height, chin, materials) => {
+  const outer = { width: width + CRT.side * 2, height: height + CRT.side + chin };
+  const bottom = -height / 2 - chin;
+  const opening = { width: width + CRT.bevel * 2, height: height + CRT.bevel * 2 };
+  const bezel = roundedRect(new THREE.Shape(), -outer.width / 2, bottom, outer.width, outer.height, CRT.radius);
+  bezel.holes.push(roundedRect(new THREE.Path(), -opening.width / 2, -opening.height / 2, opening.width, opening.height, CRT.radius * 0.6));
+
+  const housing = new RoundedBoxGeometry(outer.width, outer.height, CRT.depth, 2, CRT.radius)
+    .translate(0, bottom + outer.height / 2, CRT.depth / 2)
+    .toNonIndexed();
+  const front = new THREE.ExtrudeGeometry(bezel, {
+    depth: CRT.lip,
+    bevelEnabled: true,
+    bevelThickness: CRT.bevel,
+    bevelSize: CRT.bevel,
+    bevelSegments: 2,
+    curveSegments: 4,
+  }).translate(0, 0, CRT.depth);
+  const face = CRT.depth + CRT.lip + CRT.bevel;
+  const corners = [-1, 1].flatMap((sideX) => [height / 2 + CRT.side / 2, bottom + CRT.side / 2].map((y) => [sideX * (outer.width / 2 - CRT.side / 2), y]));
+
+  return {
+    face,
+    bottom,
+    meshes: [
+      merged([housing, front], materials.trim),
+      merged(
+        corners.map(([x, y]) => facingOut(new THREE.CylinderGeometry(0.0032, 0.0032, 0.003, 10)).translate(x, y, face + 0.001)),
+        materials.brass,
+      ),
+    ],
+  };
+};
+
+const buildChin = (width, height, face, materials) => {
+  const y = -height / 2 - CRT.chin / 2 - CRT.bevel / 2;
+  const knobs = [width / 2 - 0.012, width / 2 - 0.032];
+
+  return [
+    merged(
+      knobs.map((x) => facingOut(new THREE.CylinderGeometry(0.0062, 0.007, 0.008, 20)).translate(x, y, face + 0.004)),
+      materials.rubber,
+    ),
+    merged(
+      knobs.map((x) => new THREE.BoxGeometry(0.0012, 0.005, 0.001).rotateZ(random(-2.4, 2.4)).translate(x, y, face + 0.0085)),
+      materials.paint,
+    ),
+    merged(
+      Array.from({ length: CHIN_SLOTS }, (_, slot) => new THREE.BoxGeometry(0.0016, CRT.chin * 0.42, 0.001).translate(-0.006 * (CHIN_SLOTS - 1) / 2 + slot * 0.006, y, face + 0.0002)),
+      materials.void,
+    ),
+    mesh(new THREE.SphereGeometry(0.0022, 10, 6), materials.ledOn, -width / 2 + 0.012, y, face + 0.0008),
+  ];
+};
+
+const buildNeonSign = (width, height, materials) => {
+  const screen = createScreen("neon", "pink", 256, Math.round((256 * height) / width));
   const holder = new THREE.Group();
   const depth = 0.045;
   const face = mesh(
     new THREE.PlaneGeometry(width, height),
-    new THREE.MeshBasicMaterial({
-      map: screen.texture,
-      color: new THREE.Color().setScalar(kind === "neon" ? 3 : 1.8),
-      toneMapped: false,
-    }),
+    new THREE.MeshBasicMaterial({ map: screen.texture, color: new THREE.Color().setScalar(3), toneMapped: false }),
     0,
     0,
     depth + 0.001,
@@ -124,6 +194,23 @@ export const buildScreen = ({ kind, palette, width, height }, materials) => {
     face,
     ...screws(width / 2 + 0.009, height / 2 + 0.009, depth + 0.002, materials),
   );
+  return { holder, screen };
+};
+
+export const buildScreen = ({ kind, palette, width, height }, materials) => {
+  if (kind === "neon") return buildNeonSign(width, height, materials);
+
+  const large = width >= LARGE_SCREEN;
+  const chin = large ? CRT.chin : CRT.side;
+  const screen = createScreen(kind, palette, 256, Math.round((256 * height) / width), { scanlines: false });
+  const casing = buildCrtCasing(width, height, chin, materials);
+  const glass = new THREE.Mesh(createGlass(width + CRT.bevel * 4, height + CRT.bevel * 4, CRT.bulge), createCrtMaterial(screen.texture, CRT.gain));
+  const holder = new THREE.Group();
+
+  glass.position.z = CRT.depth + CRT.lip * 0.3;
+  glass.userData.noShadow = true;
+  holder.add(...casing.meshes, glass);
+  if (large) holder.add(...buildChin(width, height, casing.face, materials));
   return { holder, screen };
 };
 

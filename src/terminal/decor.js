@@ -8,6 +8,7 @@ const DESK = [
   { id: "snow-globe", name: "SNOW GLOBE" },
   { id: "newtons-cradle", name: "NEWTON'S CRADLE" },
   { id: "ghosts", name: "CERAMIC GHOSTS" },
+  { id: "dice-set", name: "RESIN DICE SET" },
 ];
 
 const PORTHOLE = [

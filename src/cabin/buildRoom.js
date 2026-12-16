@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { buildCableRun, buildDeskCables, buildHangingCables, createCableMaterials } from "./buildCables";
+import { buildMug } from "./buildClutter";
+import buildMoonbeam from "./buildMoonbeam";
+import { CRT_TIME } from "./crtGlass";
 import {
   buildCommUnit,
   buildGauge,
@@ -30,6 +33,7 @@ const HULL_METRES = 1.2;
 const DESK_METRES = 0.9;
 const VERTICES = [-112, -88, -66, -46, -27, -9, 18, 58, 82, 108];
 const PORTHOLE_FACET = 6;
+const VISIBLE_FACETS = { first: 2, last: 6 };
 const PORTHOLE_RADIUS = 0.22;
 const PORTHOLE_HEIGHT = 1.58;
 const MONITOR_INTENSITY = 2.2;
@@ -38,10 +42,11 @@ const DUST_COUNT = 360;
 const DUST_MIN = new THREE.Vector3(-0.95, 0.95, -1.1);
 const DUST_SIZE = new THREE.Vector3(1.9, 1.05, 0.6);
 const LED_COLOURS = ["#ffb040", "#ff3b2f", "#46e0ff", "#9dff5a", "#ff4fae"];
+const MOONLIGHT = 0x8fb0ff;
+const DUST_TINT = new THREE.Color(0x8fa8d8);
+const BEAM_TINT = new THREE.Color(MOONLIGHT).multiplyScalar(2.2);
 
 const SCREENS = [
-  { facet: 0, kind: "orbit", palette: "cyan", width: 0.28, height: 0.2, x: 0, y: 1.5 },
-  { facet: 1, kind: "text", palette: "amber", width: 0.3, height: 0.22, x: 0, y: 1.42 },
   { facet: 2, kind: "orbit", palette: "amber", width: 0.32, height: 0.24, x: 0, y: 1.46 },
   { facet: 2, kind: "readout", palette: "amber", width: 0.14, height: 0.09, x: -0.1, y: 1.13 },
   { facet: 3, kind: "neon", palette: "pink", width: 0.17, height: 0.25, x: -0.04, y: 1.25 },
@@ -50,17 +55,11 @@ const SCREENS = [
   { facet: 4, kind: "graph", palette: "cyan", width: 0.24, height: 0.14, x: -0.04, y: 1.78 },
   { facet: 5, kind: "text", palette: "amber", width: 0.44, height: 0.12, x: 0, y: 1.82 },
   { facet: 6, kind: "readout", palette: "cyan", width: 0.12, height: 0.08, x: -0.3, y: 1.86 },
-  { facet: 7, kind: "graph", palette: "cyan", width: 0.22, height: 0.15, x: 0, y: 1.56 },
-  { facet: 7, kind: "text", palette: "lime", width: 0.13, height: 0.19, x: -0.06, y: 1.16 },
-  { facet: 8, kind: "text", palette: "cyan", width: 0.26, height: 0.2, x: 0, y: 1.46 },
 ];
 
 const GAUGES = [
   { facet: 3, x: -0.13, y: 1.46, radius: 0.04, label: "PSI" },
   { facet: 4, x: 0.15, y: 1.8, radius: 0.042, label: "KPA" },
-  { facet: 7, x: 0.09, y: 1.12, radius: 0.04, label: "O2 %" },
-  { facet: 7, x: 0.19, y: 1.12, radius: 0.034, label: "AMP" },
-  { facet: 7, x: 0.12, y: 1.8, radius: 0.045, label: "RAD" },
 ];
 
 const SWITCH_PANELS = [
@@ -70,7 +69,6 @@ const SWITCH_PANELS = [
 
 const VENTS = [
   { facet: 3, x: -0.04, y: 1.88, width: 0.22, height: 0.1 },
-  { facet: 7, x: 0, y: 1.32, width: 0.22, height: 0.18 },
 ];
 
 const CABLE_RUNS = [
@@ -82,6 +80,7 @@ const RIB_FACE = 0.075;
 const DESK_PROPS = [
   { build: buildSticker, x: 0.34, z: -0.52, turn: -0.2 },
   { build: buildCommUnit, x: 0.57, z: -0.78, turn: -0.65 },
+  { build: buildMug, x: -0.62, z: -0.92, turn: -2.2 },
 ];
 
 const polar = (degrees, radius, y = 0) =>
@@ -126,8 +125,8 @@ const createMaterials = () => {
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
   return {
-    hull: standard(0xffffff, 1, 0.45, { ...hull, bumpScale: 2.5 }),
-    desk: standard(0xffffff, 1, 0.2, { ...desk, bumpScale: 1.5 }),
+    hull: standard(0xffffff, 1, 1, { ...hull, bumpScale: 2.5 }),
+    desk: standard(0xffffff, 1, 1, { ...desk, bumpScale: 1.5 }),
     trim: standard(0x2c2e33, 1, 0.75, { map: brushed.map, roughnessMap: brushed.roughnessMap }),
     brass: standard(0x8a6a45, 0.4, 0.85),
     chrome: standard(0xc9ccd1, 0.3, 1),
@@ -237,15 +236,18 @@ const buildMonitorBody = (materials) => {
   return body;
 };
 
-const buildDust = () => {
+const buildDust = (glow) => {
   const base = Float32Array.from({ length: DUST_COUNT * 3 }, chance);
   const geometry = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(new Float32Array(DUST_COUNT * 3), 3);
+  const colour = new THREE.BufferAttribute(new Float32Array(DUST_COUNT * 3), 3);
+  const mote = new THREE.Vector3();
+  const tint = new THREE.Color();
   const points = new THREE.Points(
     geometry,
     new THREE.PointsMaterial({
       map: createDotTexture(),
-      color: 0x8fa8d8,
+      vertexColors: true,
       size: 0.0035,
       transparent: true,
       opacity: 0.5,
@@ -256,19 +258,23 @@ const buildDust = () => {
   );
 
   geometry.setAttribute("position", position);
+  geometry.setAttribute("color", colour);
 
   const update = (time) => {
     for (let index = 0; index < DUST_COUNT; index += 1) {
       const offset = index * 3;
       const phase = base[offset] * 40;
-      position.setXYZ(
-        index,
+      mote.set(
         DUST_MIN.x + base[offset] * DUST_SIZE.x + Math.sin(time * 0.13 + phase) * 0.03,
         DUST_MIN.y + ((base[offset + 1] + time * 0.006) % 1) * DUST_SIZE.y,
         DUST_MIN.z + base[offset + 2] * DUST_SIZE.z + Math.cos(time * 0.11 + phase) * 0.03,
       );
+      position.setXYZ(index, mote.x, mote.y, mote.z);
+      tint.copy(DUST_TINT).lerp(BEAM_TINT, glow(mote));
+      colour.setXYZ(index, tint.r, tint.g, tint.b);
     }
     position.needsUpdate = true;
+    colour.needsUpdate = true;
   };
 
   update(0);
@@ -281,6 +287,7 @@ const buildRoom = ({ sounds }) => {
   const materials = createMaterials();
   const facets = createFacets();
   const screens = [];
+  const deskUpdates = [];
   const gauges = [];
   const greebles = [];
   const leds = [];
@@ -355,6 +362,7 @@ const buildRoom = ({ sounds }) => {
     if (!isPorthole) wall.position.set(0, WALL_HEIGHT / 2, -HULL_THICKNESS / 2);
     facet.holder.add(wall);
     if (isPorthole) facet.holder.add(buildPortholeFrame(materials));
+    if (facet.index < VISIBLE_FACETS.first || facet.index > VISIBLE_FACETS.last) return;
 
     [1.97, 2.035].forEach((y, index) => {
       const pipe = new THREE.Mesh(
@@ -389,7 +397,7 @@ const buildRoom = ({ sounds }) => {
     }
   });
 
-  VERTICES.forEach((degrees) => {
+  VERTICES.slice(VISIBLE_FACETS.first, VISIBLE_FACETS.last + 2).forEach((degrees) => {
     const rib = new THREE.Mesh(new THREE.BoxGeometry(0.08, WALL_HEIGHT, 0.12), materials.trim);
     rib.position.copy(polar(degrees, WALL_RADIUS * 0.985, WALL_HEIGHT / 2));
     rib.rotation.y = -toRadians(degrees);
@@ -425,10 +433,11 @@ const buildRoom = ({ sounds }) => {
   windowLight.target.position.set(0.15, 1.0, -0.65);
   castShadows(windowLight, { size: 2048, radius: 4, near: 0.3, far: 6, normalBias: 0.01 });
 
-  const portholeSpill = new THREE.SpotLight(0x8fb0ff, 2.6, 2.4, 0.6, 0.9, 2);
+  const portholeSpill = new THREE.SpotLight(MOONLIGHT, 2.6, 2.4, 0.6, 0.9, 2);
   portholeSpill.position.copy(portholeFacet.localToWorld(new THREE.Vector3(0, PORTHOLE_HEIGHT, 0.04)));
   portholeSpill.target.position.copy(polar(35, 0.72, 0.95));
   castShadows(portholeSpill, { size: 2048, radius: 4, near: 0.3, far: 2.4, normalBias: 0.0015 });
+  const moonbeam = buildMoonbeam({ from: portholeSpill.position, to: portholeSpill.target.position, radius: PORTHOLE_RADIUS, colour: MOONLIGHT });
 
   const neon = SCREENS.find(({ kind }) => kind === "neon");
   const neonLight = new THREE.SpotLight(0xff3d9a, 1.2, 2.2, 1.2, 1, 2);
@@ -469,11 +478,12 @@ const buildRoom = ({ sounds }) => {
       ports[name] = { position: position.applyMatrix4(prop.matrix), direction: direction.applyQuaternion(prop.quaternion) };
     });
     if (built.screen) screens.push(built.screen);
+    if (built.update) deskUpdates.push(built.update);
   });
 
   desk.add(...buildDeskCables(materials, ports));
 
-  const dust = buildDust();
+  const dust = buildDust(moonbeam.glow);
   const decor = createDecor({ porthole: facets[PORTHOLE_FACET].holder, sounds, materials });
 
   desk.add(decor.desk);
@@ -491,6 +501,7 @@ const buildRoom = ({ sounds }) => {
     desk,
     monitorBody,
     dust.points,
+    moonbeam.group,
     windowLight,
     windowLight.target,
     portholeSpill,
@@ -526,6 +537,7 @@ const buildRoom = ({ sounds }) => {
   const dim = new THREE.Color(0.08, 0.08, 0.08);
 
   const update = (time, glow) => {
+    CRT_TIME.value = time;
     screens.forEach((screen) => {
       if (time < screen.next) return;
       screen.draw(time);
@@ -533,6 +545,8 @@ const buildRoom = ({ sounds }) => {
     });
     gauges.forEach((gauge) => gauge.update(time));
     dust.update(time);
+    moonbeam.update(time);
+    deskUpdates.forEach((deskUpdate) => deskUpdate(time));
     const shadowsMoved = decor.update(time);
 
     monitorLight.intensity = glow * MONITOR_INTENSITY * (0.96 + Math.random() * 0.04);

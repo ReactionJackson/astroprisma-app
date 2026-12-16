@@ -240,6 +240,10 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
 
   const handlePrint = () => sounds.current?.print();
 
+  const handleMouseDown = (event) => {
+    if (NATIVE_INPUT) event.preventDefault();
+  };
+
   const handleBlur = () => {
     if (!NATIVE_INPUT && powered) requestAnimationFrame(() => frameRef.current?.focus({ preventScroll: true }));
   };
@@ -1234,6 +1238,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     <Frame
       ref={frameRef}
       tabIndex={-1}
+      onMouseDown={handleMouseDown}
       onKeyDown={handleKeyDown}
       onCopy={handleCopy}
       onCut={handleCut}

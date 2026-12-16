@@ -8,6 +8,17 @@ export const fit = (text, width) =>
 
 export const pad = (text, width) => fit(text, width).padEnd(width);
 
+const BARS = ["█", "▌", "▐", "│", "║", "█", "▌"];
+const MODULUS = 2147483647;
+
+export const barcode = (seed, width) => {
+  let value = seed % MODULUS || 1;
+  return Array.from({ length: width }, () => {
+    value = (value * 48271) % MODULUS;
+    return BARS[value % BARS.length];
+  }).join("");
+};
+
 export const spread = (left, right, width) => {
   const room = width - right.length - 1;
   return room < 6 ? pad(left, width) : `${pad(left, room)} ${right}`;
@@ -74,17 +85,22 @@ export const mergeCells = (pieces) =>
     { text: "", spans: [], edits: [] },
   );
 
-export const tabRow = (tabs, cols) => {
-  const spans = [];
-  const long = tabs.reduce((total, { label }) => total + label.length + 3, 0) > cols;
-  let text = "";
+const tabsWidth = (tabs) => tabs.reduce((total, { label }) => total + label.length + 3, 0);
 
-  tabs.forEach(({ label, short, active, disabled, action }) => {
+export const tabRow = (tabs, cols, trailing = []) => {
+  const spans = [];
+  const long = tabsWidth(tabs) + tabsWidth(trailing) > cols;
+  let text = "";
+  const add = ({ label, short, active, disabled, action }) => {
     const piece = ` ${long && short ? short : label} `;
     const from = text.length + 1;
     text += `─${piece}`;
     spans.push({ from, to: from + piece.length, tone: active ? "inverse" : disabled ? "dim" : "normal", action: disabled ? undefined : action });
-  });
+  };
+
+  tabs.forEach(add);
+  text += "─".repeat(Math.max(0, cols - text.length - tabsWidth(trailing) - (trailing.length ? 1 : 0)));
+  trailing.forEach(add);
   text += "─".repeat(Math.max(0, cols - text.length));
   return { text: fit(text, cols), tone: "dim", spans };
 };
@@ -136,12 +152,12 @@ export const frame = ({ grid, title = "", heading, info = "", status = BLANK, bo
   };
 };
 
-export const boxed = ({ title, tabs, rows, width, cols }) => {
+export const boxed = ({ title, tabs, trailing, rows, width, cols }) => {
   const inner = width - 4;
   const indent = Math.max(0, Math.floor((cols - width) / 2));
   const margin = " ".repeat(indent);
   const shift = (spans = [], offset) => spans.map((span) => ({ ...span, from: span.from + offset, to: span.to + offset }));
-  const top = tabs ? tabRow(tabs, width - 2) : { text: `─ ${title} ${"─".repeat(Math.max(0, width - title.length - 5))}` };
+  const top = tabs ? tabRow(tabs, width - 2, trailing) : { text: `─ ${title} ${"─".repeat(Math.max(0, width - title.length - 5))}` };
 
   return [
     { text: `${margin}┌${top.text}┐`, tone: "dim", spans: shift(top.spans, indent + 1) },

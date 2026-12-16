@@ -18,6 +18,7 @@ const ordersKey = (id) => `navcom:orders:${id}`;
 const newOperator = (details) => ({
   id: createId(),
   ...Object.fromEntries(OPERATOR_FIELDS.map((field) => [field, details[field] ?? ""])),
+  autoScan: details.autoScan !== false,
   epoch: randomEpoch(),
   createdAt: Date.now(),
 });
@@ -75,7 +76,16 @@ const useNavcom = () => {
   };
 
   const createFile = (kind, { title, cycle, body, ...facts }) => {
-    const file = { id: createId(), kind, title, ...scanMissing({ kind, ...facts }), ...facts, body: body ?? "", date, createdAt: Date.now() };
+    const file = {
+      id: createId(),
+      kind,
+      title,
+      ...scanMissing({ kind, ...facts }, operator.autoScan !== false),
+      ...facts,
+      body: body ?? "",
+      date,
+      createdAt: Date.now(),
+    };
 
     if (kind === "log") {
       file.cycle = cycle;
@@ -89,6 +99,8 @@ const useNavcom = () => {
     setFiles((previous) => previous.map((file) => (file.id === id ? { ...file, ...changes } : file)));
 
   const deleteFile = (id) => setFiles((previous) => previous.filter((file) => file.id !== id));
+
+  const deleteFiles = (kinds) => setFiles((previous) => previous.filter((file) => !kinds.includes(file.kind)));
 
   const placeOrder = (lines, delivery) => {
     const order = { ...createOrder(lines, delivery), date };
@@ -116,6 +128,7 @@ const useNavcom = () => {
     createFile,
     updateFile,
     deleteFile,
+    deleteFiles,
     placeOrder,
     updateOrder,
   };

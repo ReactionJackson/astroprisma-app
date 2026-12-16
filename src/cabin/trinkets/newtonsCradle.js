@@ -69,6 +69,8 @@ const buildNewtonsCradle = ({ sounds }) => {
   });
   let side = 0;
 
+  pivots[0].userData.moving = true;
+  pivots[4].userData.moving = true;
   group.add(plinth, trim, plate, ...feet, ...rails, ...sockets, ...pivots);
 
   const update = (time) => {

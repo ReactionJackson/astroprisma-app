@@ -219,6 +219,7 @@ const buildSpaceCactus = () => {
   }
   flower.add(stamens);
   flower.position.set(0, POT_HEIGHT - 0.004 + 0.0515, 0);
+  flower.userData.moving = true;
 
   wall.rotation.y = Math.PI;
 

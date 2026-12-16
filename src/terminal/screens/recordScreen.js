@@ -142,7 +142,13 @@ const recordScreen = ({ grid, view, file, files, linker, selection, candidate, s
     ...frame({
       grid,
       body,
-      keys: [KEYS.back, candidate ? FILE_KEY : canScan(file.kind, field) ? SCAN_KEY : FILE_HINT, KEYS.find, KEYS.field, KEYS.eraseDoc],
+      keys: [
+        KEYS.back,
+        ...(candidate ? [FILE_KEY] : canScan(file.kind, field) ? [SCAN_KEY] : field === "body" ? [FILE_HINT] : []),
+        KEYS.find,
+        KEYS.field,
+        KEYS.eraseDoc,
+      ],
       cursor: hasSelection ? null : cursor,
       scrollbar: { top: bodyTop, rows: space, first, total: bodyLines.length },
     }),

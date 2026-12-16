@@ -6,6 +6,8 @@ import { sortOrders } from "./shopScreen";
 const HOME = { label: "HOME", view: { name: "home" } };
 const PAGES = { chart: "STAR MAP", operator: "OPERATOR FILE", decor: "DECORATIONS", shop: "ASTRO-MART", find: "FIND" };
 const DIVIDER = " ▶ ";
+const DATABASE = { label: "DATABASE", view: { name: "list", kind: DATABASE_KINDS[0] } };
+const NAME_ROOM = 8;
 
 const folderOf = (kind) => (DATABASE_KINDS.includes(kind) ? "DATABASE" : KINDS[kind].folder);
 
@@ -15,7 +17,8 @@ const trailFor = ({ view, file, files, orders, now }) => {
   if (view.name === "doc" && file) {
     const at = files.filter(({ kind }) => kind === file.kind).findIndex(({ id }) => id === file.id);
     const name = file.kind === "log" ? `CYC ${numberLabel(file.cycle, "cycle")}` : file.title || "UNTITLED";
-    return [HOME, { label: folderOf(file.kind), view: { name: "list", kind: file.kind }, at }, { label: name }];
+    const folder = { label: KINDS[file.kind].folder, view: { name: "list", kind: file.kind }, at };
+    return [HOME, ...(DATABASE_KINDS.includes(file.kind) ? [DATABASE] : []), folder, { label: name }];
   }
   if (view.name === "order") {
     const sorted = sortOrders(orders, now);
@@ -25,9 +28,14 @@ const trailFor = ({ view, file, files, orders, now }) => {
   return null;
 };
 
+const leadWidth = (trail) => 1 + trail.slice(0, -1).reduce((total, { label }) => total + label.length + DIVIDER.length, 0);
+
 const crumbLine = (state, info, cols) => {
-  const trail = trailFor(state);
+  let trail = trailFor(state);
   if (!trail) return null;
+  while (trail.length > 3 && leadWidth(trail) + Math.min(NAME_ROOM, trail.at(-1).label.length) + info.length + 2 > cols) {
+    trail = [trail[0], ...trail.slice(2)];
+  }
 
   const spans = [];
   let text = " ";

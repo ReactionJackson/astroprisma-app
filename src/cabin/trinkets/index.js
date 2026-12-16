@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildCalculator } from "../buildProps";
 import buildAstroDuck from "./astroDuck";
 import buildFuzzyDice from "./fuzzyDice";
+import buildGhosts from "./ghosts";
 import { ease } from "./kit";
 import buildLavaLamp from "./lavaLamp";
 import buildNewtonsCradle from "./newtonsCradle";
@@ -31,6 +32,7 @@ const DECOR = {
   "space-cactus": { build: buildSpaceCactus, size: 1.8 },
   "snow-globe": { build: buildSnowGlobe, size: 1.9 },
   "newtons-cradle": { build: buildNewtonsCradle, size: 1.8, turn: 0.3 },
+  ghosts: { build: buildGhosts, size: 1.6 },
   "astro-duck": { build: buildAstroDuck, porthole: { x: -0.06, y: PORTHOLE_HEIGHT - 0.159, z: -0.01, turn: Math.PI / 2 + 0.9, roll: -0.4, size: 1.3 } },
   "fuzzy-dice": { build: buildFuzzyDice, porthole: { x: -0.06, y: PORTHOLE_HEIGHT + 0.215, z: 0.03, turn: 0.4 } },
 };
@@ -59,6 +61,20 @@ const footprint = ({ min, max }, size, angle) => {
   return { minX: Math.min(...xs), maxX: Math.max(...xs) };
 };
 
+const solid = (material) => !material.transparent && !material.isMeshBasicMaterial;
+
+const still = (object) => {
+  for (let node = object; node; node = node.parent) if (node.userData.moving) return false;
+  return true;
+};
+
+const reveal = (decor, shown) => {
+  decor.group.visible = shown;
+  decor.lights.forEach((light) => {
+    light.intensity = shown ? light.userData.intensity : 0;
+  });
+};
+
 const overshoot = (value) => {
   const lift = 1.70158;
   const step = value - 1;
@@ -68,19 +84,25 @@ const overshoot = (value) => {
 const createDecor = ({ porthole, sounds, materials }) => {
   const desk = new THREE.Group();
   const slots = { left: new THREE.Group(), right: new THREE.Group() };
-  const built = {};
   let wanted = [];
   let clock = 0;
   let loaded = false;
-
-  desk.add(slots.left, slots.right);
+  let shifted = false;
 
   const make = (id) => {
     const { build, size = 1, porthole: spot } = DECOR[id];
     const decor = build({ sounds, materials });
     const holder = new THREE.Group();
+    const lights = [];
 
     holder.add(decor.group);
+    decor.group.traverse((object) => {
+      if (object.isLight) lights.push(object);
+    });
+    lights.forEach((light) => {
+      light.userData.intensity = light.intensity;
+      holder.attach(light);
+    });
     if (spot) {
       holder.position.set(spot.x, spot.y, spot.z);
       holder.rotation.set(0, spot.turn, spot.roll ?? 0, "ZYX");
@@ -90,11 +112,20 @@ const createDecor = ({ porthole, sounds, materials }) => {
       holder.scale.setScalar(size);
     }
     holder.traverse((object) => {
-      if (object.isMesh) object.receiveShadow = true;
+      if (!object.isMesh) return;
+      object.receiveShadow = true;
+      object.castShadow = !spot && still(object) && [object.material].flat().every(solid);
+      object.userData.noShadow = true;
     });
-    built[id] = { ...decor, holder, bounds: spot ? null : measure(decor.group), place: null, shownAt: -Infinity };
-    return built[id];
+
+    const made = { ...decor, holder, lights, bounds: spot ? null : measure(decor.group), place: null, shownAt: -Infinity, popping: false };
+    if (!spot) desk.add(holder);
+    reveal(made, false);
+    return [id, made];
   };
+  const built = Object.fromEntries(Object.keys(DECOR).map(make));
+
+  desk.add(slots.left, slots.right);
 
   const placeFor = (id, { left, right, porthole: hanging }) => {
     if (DECOR[id].porthole) return hanging.includes(id) ? "porthole" : null;
@@ -104,13 +135,13 @@ const createDecor = ({ porthole, sounds, materials }) => {
 
   const show = (choice) => {
     wanted = Object.keys(DECOR).filter((id) => placeFor(id, choice));
-    Object.keys(DECOR).forEach((id) => {
+    Object.entries(built).forEach(([id, decor]) => {
       const place = placeFor(id, choice);
-      const decor = built[id] ?? (place ? make(id) : null);
-      if (!decor || decor.place === place) return;
+      if (decor.place === place) return;
 
       decor.place = place;
-      decor.holder.visible = Boolean(place);
+      shifted = true;
+      reveal(decor, Boolean(place));
       if (!place) return;
       decor.shownAt = loaded ? clock : -Infinity;
       if (!slots[place]) return;
@@ -137,13 +168,19 @@ const createDecor = ({ porthole, sounds, materials }) => {
 
   const update = (time) => {
     const delta = Math.min(time - clock, 0.1);
+    let moved = shifted;
     clock = time;
+    shifted = false;
     wanted.forEach((id) => {
       const decor = built[id];
       const grow = Math.min(1, (time - decor.shownAt) / POP_SECONDS);
-      decor.group.scale.setScalar(grow < 1 ? Math.max(0.001, overshoot(ease(grow))) : 1);
+      const popping = grow < 1;
+      decor.group.scale.setScalar(popping ? Math.max(0.001, overshoot(ease(grow))) : 1);
       decor.update(time, delta);
+      moved ||= popping || decor.popping;
+      decor.popping = popping;
     });
+    return moved;
   };
 
   return { desk, show, placeDesk, update };

@@ -41,13 +41,13 @@ export const rescan = (file, fact) => {
   return { [fact]: value, ...(settles(file.kind, fact) ? settle({ ...file, [fact]: value }) : {}) };
 };
 
-export const scanMissing = (file) => {
+export const scanMissing = (file, auto = true) => {
   const scanned = { ...file };
   const found = {};
 
   Object.entries(SCANS[file.kind]?.rolls ?? {}).forEach(([fact, roll]) => {
     if (scanned[fact] !== undefined) return;
-    scanned[fact] = roll(scanned);
+    scanned[fact] = auto ? roll(scanned) : "";
     found[fact] = scanned[fact];
   });
   return found;

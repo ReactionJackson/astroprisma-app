@@ -13,6 +13,7 @@ import { cabinDecor } from "./terminal/decor";
 
 // Constants:
 const POWER_DELAY_MS = 1200;
+const WAKE_EVENTS = ["pointerdown", "pointerup", "keydown"];
 const Cabin = lazy(() => import("./components/Cabin"));
 
 // Styled Components:
@@ -64,6 +65,20 @@ const App = () => {
 
   // Effects:
   useEffect(() => {
+    soundsRef.current ??= createSounds(muted);
+    soundsRef.current.setMuted(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    if (revealed) return;
+
+    const wake = () => soundsRef.current.wake();
+    wake();
+    WAKE_EVENTS.forEach((type) => window.addEventListener(type, wake, true));
+    return () => WAKE_EVENTS.forEach((type) => window.removeEventListener(type, wake, true));
+  }, [revealed]);
+
+  useEffect(() => {
     if (!revealed) return;
 
     const timer = setTimeout(() => {
@@ -86,16 +101,8 @@ const App = () => {
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [revealed, setMuted]);
 
-  useEffect(() => {
-    soundsRef.current?.setMuted(muted);
-  }, [muted]);
-
   // Handlers:
   const handleToggleSound = () => setMuted((previous) => !previous);
-
-  const handleBegin = () => {
-    soundsRef.current ??= createSounds(muted);
-  };
 
   const handleCabinReady = useCallback(() => markLoaded("cabin"), [markLoaded]);
 
@@ -113,7 +120,7 @@ const App = () => {
         <Terminal powered={powered} sounds={soundsRef} navcom={navcom} bare={bare} />
       </Monitor>
       {!revealed && (
-        <Splash progress={progress} muted={muted} onToggleSound={handleToggleSound} onBegin={handleBegin} onGone={handleRevealed} />
+        <Splash progress={progress} muted={muted} onToggleSound={handleToggleSound} onGone={handleRevealed} />
       )}
     </Room>
   );

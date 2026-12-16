@@ -27,6 +27,7 @@ const vary = (value, amount = 0.15) => value * (1 - amount + Math.random() * amo
 
 const createSounds = (muted) => {
   const context = new AudioContext();
+  let droning = false;
   const master = context.createGain();
   const noise = context.createBuffer(1, context.sampleRate * NOISE_SECONDS, context.sampleRate);
   const samples = noise.getChannelData(0);
@@ -206,19 +207,25 @@ const createSounds = (muted) => {
     tone({ from: vary(2600, 0.05), peak: 0.012, decay: 0.03 });
   };
 
-  const powerOn = () => {
+  const wake = () => {
     context.resume();
+    if (droning) return;
+    droning = true;
+    startDrone();
+  };
+
+  const powerOn = () => {
+    wake();
     burst({ frequency: 700, peak: 0.45, decay: 0.08, type: "lowpass" });
     tone({ from: 90, to: 38, peak: 0.45, decay: 0.2 });
     tone({ from: 55, to: 70, peak: 0.1, decay: 0.9, type: "sawtooth", attack: 0.15, delay: 0.12 });
     tone({ from: 9000, to: 13000, peak: 0.008, decay: 0.5, delay: 0.2 });
     startHum();
-    startDrone();
   };
 
   const setMuted = (next) => master.gain.setTargetAtTime(next ? 0 : VOLUME, context.currentTime, 0.05);
 
-  return { key, print, chirp, jingle, clack, powerOn, setMuted };
+  return { key, print, chirp, jingle, clack, wake, powerOn, setMuted };
 };
 
 export default createSounds;

@@ -1,7 +1,7 @@
 import { formatDate, formatTime } from "../calendar";
 import { numberLabel } from "../kinds";
-import { boxed, contentRows, fit, frame, indentOf, scrolledFirst, shown, spread } from "../layout";
-import { GREETING, QUESTIONS, intakeFields } from "../operatorFile";
+import { barcode, boxed, contentRows, fit, frame, indentOf, scrolledFirst, shown, spread } from "../layout";
+import { GREETING, QUESTIONS, SCAN_QUESTION, SCAN_STEP, intakeFields } from "../operatorFile";
 import wrapText, { locateCaret } from "../wrapText";
 import { highlightFor } from "./docScreen";
 import KEYS from "./keys";
@@ -24,11 +24,23 @@ const DONE = "[ DONE ]";
 const SCROLL_MS = 60;
 const TAB_KEY = { key: "←→", label: "SELECT", action: { type: "none" } };
 const DONE_KEY = { key: "^↵", label: "DONE", action: { type: "intakeDone" } };
+const CONFIRM_KEY = { key: "↵", label: "DONE", action: { type: "intakeDone" } };
+const CHOICES = [
+  { label: "[ YES ]", value: true },
+  { label: "[ NO ]", value: false },
+];
+const CHOICE_GAP = 2;
+const BLANK_CODE = "····-····";
+const BLANK_LEFT = "········ · ······";
+const BLANK_RIGHT = "········· · ······";
+const CODE_GAP = 3;
+const CARD_WIDTH = 54;
+const PAGER_WIDTH = 9;
 export const WELCOME_MS = { created: 3200, returning: 1700 };
 
 const header = (cols, room) => {
   const brand = { text: cols < BRAND.length ? SHORT_BRAND : BRAND, align: "center", tone: "bright" };
-  if (room < LOGO.length + 4) return [brand, { text: "" }];
+  if (room < LOGO.length + 3) return [brand, { text: "" }].slice(0, Math.max(0, room));
 
   const indent = " ".repeat(indentOf(LOGO_WIDTH, cols));
   return [
@@ -39,23 +51,63 @@ const header = (cols, room) => {
   ];
 };
 
+const idCode = (id) => `${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase();
+
+const cardRows = ({ inner, name, volume, left, right, code, seed, tone, action }) => {
+  const label = `VOL ${String(volume).padStart(2, "0")}`;
+  const id = `ID ${code}`;
+  const strip = seed ? barcode(seed, inner - id.length - CODE_GAP) : "·".repeat(inner - id.length - CODE_GAP);
+  const details = left.length + right.length + 2 <= inner ? [spread(left, right, inner)] : [left, right];
+  return [
+    { text: spread(name, label, inner), tone: "bright", spans: [{ from: inner - label.length, to: inner, tone: "dim" }], action },
+    ...details.map((text) => ({ text, tone, action })),
+    { text: spread(strip, id, inner), tone: "dim", action },
+  ];
+};
+
+const paging = ({ cols, count, selected }) => {
+  const width = Math.min(cols, CARD_WIDTH);
+  const size = Math.max(1, Math.floor((width - 2 - PAGER_WIDTH) / (String(count).length + 3)));
+  return { width, size, page: Math.floor(selected / size), last: Math.floor(count / size) };
+};
+
 const selectBody = ({ grid, operators, selected }) => {
-  const width = Math.min(grid.cols, 54);
+  const { width, size, page, last } = paging({ cols: grid.cols, count: operators.length, selected });
   const inner = width - 4;
   const operator = operators[selected];
-  const tabs = [...operators.map((_, index) => String(index + 1)), "+"].map((label, at) => ({
+  const first = page * size;
+  const tabs = [...operators.map((_, index) => String(index + 1)), "+"].slice(first, first + size).map((label, offset) => ({
     label,
-    active: at === selected,
-    action: { type: "select", at },
+    active: first + offset === selected,
+    action: { type: "select", at: first + offset },
   }));
-  const row = operator
-    ? { text: inner < 30 ? operator.name : spread(operator.name, operator.vessel || "NO VESSEL", inner), action: { type: "login", id: operator.id } }
-    : { text: "+ NEW OPERATOR", action: { type: "newOperator" } };
-
-  return [
-    ...(operators.length ? [] : [{ text: fit("NO OPERATORS ON RECORD.", grid.cols), align: "center", tone: "dim" }]),
-    ...boxed({ tabs, rows: [{ ...row, tone: "bright" }], width, cols: grid.cols }),
+  const trailing = [
+    { label: "<", disabled: page === 0, action: { type: "select", at: first - size } },
+    { label: ">", disabled: page === last, action: { type: "select", at: first + size } },
   ];
+  const card = operator
+    ? cardRows({
+        inner,
+        name: operator.name,
+        volume: selected + 1,
+        left: [operator.origin, operator.role].filter(Boolean).join(" · "),
+        right: [operator.vessel, operator.system].filter(Boolean).join(" · "),
+        code: idCode(operator.id),
+        seed: parseInt(operator.id.slice(0, 8), 36),
+        action: { type: "login", id: operator.id },
+      })
+    : cardRows({
+        inner,
+        name: "NEW OPERATOR",
+        volume: operators.length + 1,
+        left: operators.length ? BLANK_LEFT : "NO OPERATORS ON RECORD.",
+        right: operators.length ? BLANK_RIGHT : "",
+        code: BLANK_CODE,
+        tone: "dim",
+        action: { type: "newOperator" },
+      });
+
+  return boxed({ tabs, trailing, rows: card, width, cols: grid.cols });
 };
 
 const spoken = (lines, cols) => lines.flatMap((line) => wrapText(line, cols)).map(({ text }) => ({ text, tone: "bright" }));
@@ -82,14 +134,37 @@ const doneLine = (focused) => ({
   action: DONE_KEY.action,
 });
 
+const choiceLine = (autoScan) => {
+  let from = 0;
+  const spans = CHOICES.map(({ label, value }) => {
+    const span = { from, to: from + label.length, tone: value === autoScan ? "inverse" : "dim", action: { type: "scanChoice", value, submit: true } };
+    from += label.length + CHOICE_GAP;
+    return span;
+  });
+  return { text: CHOICES.map(({ label }) => label).join(" ".repeat(CHOICE_GAP)), spans };
+};
+
+const scanShortcuts = (autoScan) => ({
+  ArrowLeft: { type: "scanChoice", value: true },
+  ArrowRight: { type: "scanChoice", value: false },
+  ...Object.fromEntries(["y", "Y"].map((key) => [key, { type: "scanChoice", value: true, submit: true }])),
+  ...Object.fromEntries(["n", "N"].map((key) => [key, { type: "scanChoice", value: false, submit: true }])),
+  Enter: { type: "scanChoice", value: autoScan, submit: true },
+});
+
 const intakeScreen = ({ grid, view, now, selection, scroll }) => {
   const { cols } = grid;
   const caret = selection.backward ? selection.start : selection.end;
   const space = contentRows(grid);
-  const exchanges = QUESTIONS.slice(0, view.step).map(({ field, say }, index) => ({
-    said: spoken(say(view.form), cols),
-    answer: answerLines({ field, value: String(view.form[field] ?? ""), cols, editable: index === view.step - 1, focused: field === view.field, selection, caret }),
-  }));
+  const scanning = view.step === SCAN_STEP;
+  const autoScan = view.form.autoScan !== false;
+  const exchanges = [
+    ...QUESTIONS.slice(0, view.step).map(({ field, say }, index) => ({
+      said: spoken(say(view.form), cols),
+      answer: answerLines({ field, value: String(view.form[field] ?? ""), cols, editable: index === view.step - 1, focused: field === view.field, selection, caret }),
+    })),
+    ...(scanning ? [{ said: spoken(SCAN_QUESTION, cols), answer: { lines: [] } }] : []),
+  ];
   const starts = exchanges.reduce((list, { said, answer }) => [...list, list.at(-1) + said.length + answer.lines.length + 1], [0]);
   const anchor = starts.at(-2) ?? 0;
   const from = view.stepAt && view.step > 1 ? Math.max(starts.at(-3), anchor - space + 1) : anchor;
@@ -121,7 +196,7 @@ const intakeScreen = ({ grid, view, now, selection, scroll }) => {
     fields = { neighbours: stats.neighbours, wraps: stats.wraps };
   }
   const doneAt = lines.length;
-  lines.push(doneLine(view.field === null));
+  lines.push(scanning ? choiceLine(autoScan) : doneLine(view.field === null));
   while (lines.length < anchor + space) lines.push(BLANK);
 
   const target = cursor?.line ?? doneAt;
@@ -134,17 +209,19 @@ const intakeScreen = ({ grid, view, now, selection, scroll }) => {
       grid,
       heading: BLANK,
       body: lines.slice(first, first + space),
-      keys: [DONE_KEY, KEYS.field, KEYS.back],
+      keys: scanning ? [TAB_KEY, CONFIRM_KEY, KEYS.back] : [DONE_KEY, KEYS.field, KEYS.back],
       cursor: cursor && selection.start === selection.end && shown(cursor.line, first, space) ? { row: cursor.line - first, col: cursor.col } : null,
       scrollbar: lines.length > space ? { top: 0, rows: space, first, total: lines.length } : null,
     }),
     items: [],
     order: [...intakeFields(view.step).map(({ field }) => field), null],
+    shortcuts: scanning ? scanShortcuts(autoScan) : undefined,
     ...fields,
   };
 };
 
-const welcomeBody = ({ grid, view, operator, elapsed, date, now, lastLog }) => {
+const welcomeBody = ({ grid, view, operator, operators, elapsed, date, now, lastLog }) => {
+  const created = operators.find(({ id }) => id === view.id);
   const steps = view.returning
     ? [
         { at: 0, text: `WELCOME BACK, ${operator.name}.`, tone: "bright" },
@@ -156,9 +233,9 @@ const welcomeBody = ({ grid, view, operator, elapsed, date, now, lastLog }) => {
         { at: 0, text: "CREATING OPERATOR VOLUME ...... OK" },
         { at: 500, text: "SEALING LOG TO OPERATOR ....... OK" },
         { at: 1000, text: "RECKONING SHIP DATE ........... OK" },
-        { at: 1300, text: `    ${formatDate(date)}  ${formatTime(now)}`, tone: "dim" },
+        { at: 1300, text: `    ${formatDate(created.epoch)}  ${formatTime(now)}`, tone: "dim" },
         { at: 1900, text: "" },
-        { at: 2100, text: `WELCOME ABOARD, ${operator.name.split(" ")[0]}.`, tone: "bright" },
+        { at: 2100, text: `WELCOME ABOARD, ${created.name.split(" ")[0]}.`, tone: "bright" },
       ];
   const width = Math.max(...steps.map(({ text }) => text.length));
   const indent = " ".repeat(indentOf(width, grid.cols));
@@ -187,6 +264,7 @@ const loginScreen = (state) => {
   const list = selectBody(state);
   const items = [...operators.map(({ id }) => ({ type: "login", id })), { type: "newOperator" }];
   const picked = selected < operators.length;
+  const { size, page, last } = paging({ cols: grid.cols, count: operators.length, selected });
 
   return {
     ...frame({
@@ -202,6 +280,8 @@ const loginScreen = (state) => {
       ArrowUp: undefined,
       ArrowDown: undefined,
       "+": operators.length,
+      "<": page > 0 ? (page - 1) * size : undefined,
+      ">": page < last ? (page + 1) * size : undefined,
       ...Object.fromEntries(items.slice(0, Math.min(operators.length, 9)).map((_, at) => [String(at + 1), at])),
     },
   };

@@ -1,4 +1,5 @@
 import { formatDate, formatTime } from "../calendar";
+import { DATABASE_KINDS } from "../kinds";
 import { contentRows, fit, frame, menuColumns, menuRow, mergeCells, rule, scrolledFirst, shown, tabRow } from "../layout";
 import { SECTIONS, STATS } from "../operatorFile";
 import wrapText, { locateCaret } from "../wrapText";
@@ -14,7 +15,11 @@ const LEADER = 12;
 const MARGIN = 1;
 const COLUMN_GAP = 2;
 const STORAGE_KB = 4096;
-const ERASE = { label: "ERASE THIS OPERATOR", digit: "1", index: 0, tone: "dim", action: { type: "eraseOperator" } };
+const ERASE = [
+  { label: "ERASE SHIP'S LOG", tone: "dim", action: { type: "eraseFiles", kinds: ["log"], noun: "ENTRY", plural: "ENTRIES" } },
+  { label: "ERASE DATABASE", tone: "dim", action: { type: "eraseFiles", kinds: DATABASE_KINDS, noun: "RECORD", plural: "RECORDS" } },
+  { label: "ERASE THIS OPERATOR", tone: "dim", action: { type: "eraseOperator" } },
+];
 
 const two = (value) => String(value).padStart(2, "0");
 
@@ -24,6 +29,13 @@ const clock = (milliseconds) => {
   const seconds = Math.floor(milliseconds / 1000);
   return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
 };
+
+const settingsFor = (operator) =>
+  [{ label: "AUTO-SCAN", count: operator.autoScan === false ? "OFF" : "ON", action: { type: "toggleScan" } }, ...ERASE].map((option, index) => ({
+    ...option,
+    index,
+    digit: String(index + 1),
+  }));
 
 const sectionOf = (field) => SECTIONS.find(({ fields }) => fields.some((entry) => entry.field === field));
 
@@ -124,7 +136,7 @@ const sectionLines = (fields, record, { cols, focus, selection, caret }) => {
   };
 };
 
-const terminalLines = ({ cols, date, now, uptime, storage }) => {
+const terminalLines = ({ cols, date, now, uptime, storage, settings, selected }) => {
   const narrow = cols < 48;
   const facts = [
     ["MACHINE", narrow ? "PRISMA-TECH NT-64" : "PRISMA-TECH NT-64 NAVCOM"],
@@ -137,7 +149,7 @@ const terminalLines = ({ cols, date, now, uptime, storage }) => {
   return [
     ...facts.map(([label, value]) => ({ text: fit(leader(label, value), cols), spans: [{ from: 0, to: LEADER + 1, tone: "dim" }] })),
     { text: "" },
-    menuRow([ERASE], menuColumns(cols).width, 0),
+    ...settings.map((option) => menuRow([option], menuColumns(cols).width, selected)),
   ];
 };
 
@@ -163,7 +175,7 @@ const fieldPage = ({ grid, top, fields, record, field, selection, scroll, keys }
   };
 };
 
-const operatorScreen = ({ grid, view, operator, selection, scroll, date, now, uptime, storage }) => {
+const operatorScreen = ({ grid, view, operator, selection, selected, scroll, date, now, uptime, storage }) => {
   const { cols } = grid;
   const section = sectionOf(view.field);
   const tabs = tabRow(
@@ -172,10 +184,21 @@ const operatorScreen = ({ grid, view, operator, selection, scroll, date, now, up
   );
 
   if (!section) {
+    const settings = settingsFor(operator);
+    const lines = terminalLines({ cols, date, now, uptime, storage, settings, selected });
+    const space = Math.max(1, contentRows(grid) - 2);
+    const target = lines.length - settings.length + selected;
+    const first = scrolledFirst(scroll, { auto: Math.max(0, target - space + 1), target, total: lines.length, space });
+
     return {
-      ...frame({ grid, body: [tabs, { text: "" }, ...terminalLines({ cols, date, now, uptime, storage })], keys: [KEYS.back, KEYS.field, KEYS.open] }),
-      items: [ERASE.action],
-      digits: [ERASE.digit],
+      ...frame({
+        grid,
+        body: [tabs, { text: "" }, ...lines.slice(first, first + space)],
+        keys: [KEYS.back, KEYS.field, KEYS.open],
+        scrollbar: lines.length > space ? { top: 2, rows: space, first, total: lines.length } : null,
+      }),
+      items: settings.map(({ action }) => action),
+      digits: settings.map(({ digit }) => digit),
       shortcuts: { Tab: { type: "nextField" } },
       order: ORDER,
     };

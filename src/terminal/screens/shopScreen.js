@@ -1,5 +1,5 @@
 import { formatTime } from "../calendar";
-import { boxed, contentRows, firstVisible, fit, frame, rule, scrolledFirst, spread, tabRow } from "../layout";
+import { barcode, boxed, contentRows, firstVisible, fit, frame, rule, scrolledFirst, spread, tabRow } from "../layout";
 import { martyStrip, sideWidth, withMarty } from "../marty";
 import { DELIVERIES, cartLines, countOf, countdown, deliveryById, feeLabel, hourlyStock, itemById, itemsLabel, linesOf, parcelState, restockAt, subtotalOf, waitLabel } from "../shop";
 import wrapText from "../wrapText";
@@ -14,7 +14,6 @@ const TABS = [
 ];
 const CART_TABS = ["delivery", "checkout"];
 const RECEIPT_WIDTH = 44;
-const BARS = ["█", "▌", "▐", "│", "║", "█", "▌"];
 const RANK = { arrived: 0, delayed: 1, flight: 1, collected: 2, lost: 2 };
 const STATUS = { arrived: "IN AIRLOCK", collected: "COLLECTED", lost: "SEIZED" };
 const VIEW_KEY = { key: "←→", label: "VIEW", action: { type: "none" } };
@@ -72,13 +71,10 @@ const statusText = (order, now) => {
   return STATUS[state];
 };
 
-const barcode = (order, width) => {
-  const seed = Number(order.number.replace(/\D/g, "")) || 1;
-  return Array.from({ length: width }, (_, index) => BARS[(seed * (index + 3) + index * index) % BARS.length]).join("");
-};
+const orderSeed = (order) => Number(order.number.replace(/\D/g, "")) || 1;
 
 const shopTabs = ({ tab, orders, count, now, cols, goTo }) => {
-  const counts = { checkout: count, orders: orders.filter((order) => isActive(parcelState(order, now))).length };
+  const counts = { orders: orders.filter((order) => isActive(parcelState(order, now))).length };
   const tabs = TABS.map(({ id, label, short }) => ({
     label: counts[id] ? `${label} ${counts[id]}` : label,
     short: counts[id] ? `${short} ${counts[id]}` : short,
@@ -183,7 +179,7 @@ const shopScreen = ({ grid, view, selected, orders, cart, now, remark, scroll })
     const at = Math.min(Math.max(0, selected + step), DELIVERIES.length - 1);
     return { type: "delivery", id: DELIVERIES[at].id, at };
   };
-  const next = { items: { label: "DELIVERY", action: goTo("delivery") }, delivery: { label: "CHECKOUT", action: goTo("checkout") }, checkout: { label: "PAY", action: pay } }[tab];
+  const next = { items: { label: "NEXT", action: goTo("delivery") }, delivery: { label: "NEXT", action: goTo("checkout") }, checkout: { label: "PAY", action: pay } }[tab];
   const enterKey = { key: "↵", label: next?.label ?? "OPEN", action: { type: "enter" } };
   const tabs = (cols) => shopTabs({ tab, orders, count, now, cols, goTo });
 
@@ -234,7 +230,7 @@ const receiptRows = (order, now, inner, room) => {
     entry(`${delivery.label} DELIVERY`, order.total > order.price ? String(order.total - order.price) : "FREE", inner),
     totalRow(order.total, inner),
     entry("STATUS", status, inner, state === "arrived" ? "bright" : undefined),
-    { text: barcode(order, inner), tone: "dim" },
+    { text: barcode(orderSeed(order), inner), tone: "dim" },
     { text: "NO REFUNDS. NO REGRETS.", tone: "dim" },
   ];
 };
@@ -246,7 +242,7 @@ const noteRows = (order, inner) => [
   { text: "" },
   ...wrapText(order.result ?? "", inner).map(({ text }) => ({ text, tone: "bright" })),
   { text: "" },
-  { text: barcode(order, inner), tone: "dim" },
+  { text: barcode(orderSeed(order), inner), tone: "dim" },
 ];
 
 const fitRows = (rows, room) => {

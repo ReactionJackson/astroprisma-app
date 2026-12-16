@@ -245,7 +245,7 @@ const Logo = () => (
 );
 
 // Main Component:
-const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
+const Splash = ({ progress, muted, onToggleSound, onGone }) => {
   // State and Constants:
   const [meter, setMeter] = useState({ shown: 0, through: 0 });
   const [leaving, setLeaving] = useState(false);
@@ -283,7 +283,7 @@ const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
         : clock.shown + (goal - clock.shown) * (1 - Math.exp(-(time - clock.last) / SETTLE_MS));
       clock.last = time;
       setMeter({ shown: clock.shown, through });
-      if (end < 1) frame = requestAnimationFrame(tick);
+      if (through < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
@@ -300,10 +300,7 @@ const Splash = ({ progress, muted, onToggleSound, onBegin, onGone }) => {
   }, [leaving, onGone]);
 
   // Handlers:
-  const handleBegin = () => {
-    onBegin();
-    setLeaving(true);
-  };
+  const handleBegin = () => setLeaving(true);
 
   // Render:
   return (

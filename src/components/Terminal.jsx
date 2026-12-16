@@ -108,17 +108,20 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   const pressRef = useRef(null);
   const tappedRef = useRef(null);
   const goalColumnRef = useRef(null);
+  const soundedRef = useRef(false);
   const { operators, operator, files, orders, lastLog, date } = navcom;
   const arrival = orders.find((order) => !order.collectedAt && now >= order.arrivesAt && now - order.arrivesAt < NOTICE_MS);
   const arrivalId = arrival?.id;
   const linker = useMemo(() => createLinker(files), [files]);
   const file = view.name === "doc" ? files.find(({ id }) => id === view.id) : null;
   const intaking = view.name === "login" && view.mode === "new";
+  const autoScan = operator?.autoScan !== false;
   const record = file ?? (view.name === "operator" ? operator : intaking ? view.form : null);
   const fieldText = record && view.field ? String(record[view.field] ?? "") : "";
   const caret = selection.backward ? selection.start : selection.end;
   const hasSelection = selection.start !== selection.end;
   const picked = record && hasSelection && !NUMBER_FIELDS.includes(view.field) ? fieldText.slice(selection.start, selection.end) : "";
+  const filing = file && view.field === "body" ? picked : "";
   const scrollKey = [view.name, view.kind, view.tab, view.id].join(":");
   const screen = buildScreen({
     powered,
@@ -140,7 +143,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     draft,
     entry,
     selection,
-    candidate: picked && nameFrom(picked),
+    candidate: filing && nameFrom(filing),
     dialog,
     flash,
     hover: view.name === "chart" ? hover : null,
@@ -195,8 +198,8 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     const timer = setTimeout(
       () => {
         setHistory([]);
-        setSelected(0);
-        setView(welcome ? { name: "home", startedAt: Date.now() } : { name: "login", mode: "select", startedAt: Date.now() });
+        setSelected(welcome && !view.returning ? view.at : 0);
+        setView(welcome && view.returning ? { name: "home", startedAt: Date.now() } : { name: "login", mode: "select", startedAt: Date.now() });
       },
       duration - (Date.now() - view.startedAt),
     );
@@ -228,7 +231,10 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   }, [powered, inputTarget, view.name, view.mode, view.id, promptField]);
 
   // Handlers:
-  const playKey = (kind) => sounds.current?.key(kind);
+  const playKey = (kind) => {
+    soundedRef.current = true;
+    sounds.current?.key(kind);
+  };
 
   const handlePrint = () => sounds.current?.print();
 
@@ -282,7 +288,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   const openFile = (id, { field = "body", at } = {}) => {
     const target = files.find((item) => item.id === id);
     if (!target) return;
-    const missing = scanMissing(target);
+    const missing = scanMissing(target, autoScan);
 
     playKey("enter");
     if (Object.keys(missing).length) navcom.updateFile(id, missing);
@@ -355,14 +361,14 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   };
 
   const showStep = (step, reveal) => {
-    const [{ field }] = intakeFields(step);
+    const field = intakeFields(step)[0]?.field ?? null;
     setView((current) => ({ ...current, step, field, stepAt: reveal ? Date.now() : 0 }));
     setScroll(null);
     select(caretAt(String(view.form[field] ?? "").length));
   };
 
-  const submitIntake = () => {
-    const blank = intakeFields(view.step).some(({ field }) => !String(view.form[field] ?? "").trim());
+  const submitIntake = (form = view.form) => {
+    const blank = intakeFields(view.step).some(({ field }) => !String(form[field] ?? "").trim());
 
     playKey("enter");
     if (blank) {
@@ -374,9 +380,11 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
       return;
     }
 
-    const created = navcom.addOperator(Object.fromEntries(OPERATOR_FIELDS.map((field) => [field, String(view.form[field] ?? "").trim()])));
-    navcom.logIn(created.id);
-    restart({ name: "login", mode: "welcome", returning: false });
+    const created = navcom.addOperator({
+      ...Object.fromEntries(OPERATOR_FIELDS.map((field) => [field, String(form[field] ?? "").trim()])),
+      autoScan: form.autoScan,
+    });
+    restart({ name: "login", mode: "welcome", returning: false, id: created.id, at: operators.length });
   };
 
   const leaveIntake = () => {
@@ -457,6 +465,16 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     ask({ type: "confirm", text: `ERASE ${fit(name || "UNTITLED", 24)}?`, onYes: { type: onYes, id: target.id } });
   };
 
+  const askFilesErase = ({ kinds, noun, plural }) => {
+    const count = files.filter(({ kind }) => kinds.includes(kind)).length;
+    if (!count) {
+      playKey("enter");
+      showFlash(`NO ${plural} ON FILE`);
+      return;
+    }
+    ask({ type: "confirm", text: `ERASE ${count} ${count === 1 ? noun : plural}?`, onYes: { type: "deleteFiles", kinds } });
+  };
+
   const askOperatorErase = (target) =>
     ask({
       type: "confirm",
@@ -465,9 +483,9 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     });
 
   const askFileName = () => {
-    const name = nameFrom(picked);
+    const name = nameFrom(filing);
     if (!name) {
-      showFlash(picked.trim().length < FILED_NAME_MIN_LENGTH ? "SELECTION TOO SHORT" : "SELECTION TOO LONG");
+      showFlash(filing.trim().length < FILED_NAME_MIN_LENGTH ? "SELECTION TOO SHORT" : "SELECTION TOO LONG");
       return;
     }
     if (linker(name).some(({ from, to }) => from === 0 && to === name.length)) {
@@ -532,7 +550,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   };
 
   const settleFacts = (current = file) => {
-    if (!current || !settles(current.kind, view.field)) return;
+    if (!current || !autoScan || !settles(current.kind, view.field)) return;
     const changes = settle(current);
     if (Object.keys(changes).length) navcom.updateFile(current.id, changes);
   };
@@ -614,6 +632,9 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
   const perform = (action) => {
     if (action.type === "deleteFile") {
       navcom.deleteFile(action.id);
+      showFlash("ERASED");
+    } else if (action.type === "deleteFiles") {
+      navcom.deleteFiles(action.kinds);
       showFlash("ERASED");
     } else if (action.type === "deleteDoc") {
       navcom.deleteFile(action.id);
@@ -742,6 +763,10 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
         return openOperatorFile();
       case "intakeDone":
         return submitIntake();
+      case "scanChoice":
+        if (action.submit) return submitIntake({ ...view.form, autoScan: action.value });
+        playKey("key");
+        return setView((current) => ({ ...current, form: { ...current.form, autoScan: action.value } }));
       case "logOff":
         return logOff();
       case "shop":
@@ -771,6 +796,11 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
       case "decor":
         playKey("key");
         return navcom.updateDecor(placeDecor(navcom.decor, action.slot, action.id));
+      case "toggleScan":
+        playKey("enter");
+        return navcom.updateOperator({ autoScan: !autoScan });
+      case "eraseFiles":
+        return askFilesErase(action);
       case "eraseOperator":
         return askOperatorErase(operator);
       case "field":
@@ -881,6 +911,9 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
     if (key === "Tab") {
       event.preventDefault();
       nextField(event.shiftKey ? -1 : 1);
+    } else if (screen.shortcuts?.[key]) {
+      event.preventDefault();
+      run(screen.shortcuts[key]);
     } else if (key === "Enter" && (event.ctrlKey || event.metaKey || view.field === null)) {
       event.preventDefault();
       submitIntake();
@@ -961,7 +994,7 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
       leaveDoc();
     } else if (key === "Tab") {
       nextField(event.shiftKey ? -1 : 1);
-    } else if (key === "Enter" && picked && file) {
+    } else if (key === "Enter" && filing) {
       event.preventDefault();
       askFileName();
     } else if (key === "Enter" && !isBody && !isProse) {
@@ -1071,8 +1104,11 @@ const Terminal = ({ powered, sounds, navcom, bare }) => {
 
   const runTapped = (action, rowAction) => {
     const index = [action, rowAction].map((each) => items.findIndex((item) => sameAction(item, each))).find((found) => found >= 0);
-    if (index === undefined) return run(action);
-    runAt(index, action);
+
+    soundedRef.current = false;
+    if (index === undefined) run(action);
+    else runAt(index, action);
+    if (!soundedRef.current) playKey("key");
   };
 
   const handleTap = (point) => {

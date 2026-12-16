@@ -49,12 +49,19 @@ export const QUESTIONS = [
   },
   { field: "resolve", say: () => ["HMM. INTERESTING, INTERESTING.", "NOT EVERYONE MAKES IT THIS FAR OUT.", "WHAT HAS KEPT YOU GOING ALL THIS TIME?"] },
   { field: "burdens", say: () => ["AH, I SEE. HOW VERY CURIOUS.", "BUT LIFE OUT HERE TAKES ITS TOLL.", "SO TELL ME, WHAT DO YOU STRUGGLE WITH?"] },
-  { field: "purpose", say: ({ system = "" }) => ["FASCINATING. ONE LAST QUESTION.", `WHY HAVE YOU COME TO ${system.trim()}?`, "WHAT DO YOU HOPE TO FIND HERE?"] },
+  { field: "purpose", say: ({ system = "" }) => ["FASCINATING. AND NOW THE BIG ONE.", `WHY HAVE YOU COME TO ${system.trim()}?`, "WHAT DO YOU HOPE TO FIND HERE?"] },
 ];
 
-export const INTAKE_STEPS = QUESTIONS.length + 1;
+export const SCAN_QUESTION = ["UNDERSTOOD. FINALLY, A PRACTICAL MATTER.", "SHALL I ENABLE AUTO-SCAN TECHNOLOGY?", "IT FILES HOW THE PLACES AND PEOPLE YOU ENCOUNTER APPEAR."];
 
-export const intakeFields = (step) => (step ? pick(QUESTIONS[step - 1].field) : STATS.flatMap(({ fields }) => fields));
+export const SCAN_STEP = QUESTIONS.length + 1;
+
+export const INTAKE_STEPS = SCAN_STEP + 1;
+
+export const intakeFields = (step) => {
+  if (step === SCAN_STEP) return [];
+  return step ? pick(QUESTIONS[step - 1].field) : STATS.flatMap(({ fields }) => fields);
+};
 
 export const OPERATOR_FIELDS = FIELDS.map(({ field }) => field);
 

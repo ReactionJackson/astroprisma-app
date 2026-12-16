@@ -425,18 +425,23 @@ const buildRoom = ({ sounds }) => {
   windowLight.target.position.set(0.15, 1.0, -0.65);
   castShadows(windowLight, { size: 2048, radius: 4, near: 0.3, far: 6, normalBias: 0.01 });
 
+  const portholeSpill = new THREE.SpotLight(0x8fb0ff, 2.6, 2.4, 0.6, 0.9, 2);
+  portholeSpill.position.copy(portholeFacet.localToWorld(new THREE.Vector3(0, PORTHOLE_HEIGHT, 0.04)));
+  portholeSpill.target.position.copy(polar(35, 0.72, 0.95));
+  castShadows(portholeSpill, { size: 2048, radius: 4, near: 0.3, far: 2.4, normalBias: 0.0015 });
+
   const neon = SCREENS.find(({ kind }) => kind === "neon");
   const neonLight = new THREE.SpotLight(0xff3d9a, 1.2, 2.2, 1.2, 1, 2);
   neonLight.position.set(neon.x, neon.y, 0.12);
   neonLight.target.position.set(neon.x + 0.15, neon.y - 0.35, 0.9);
-  castShadows(neonLight, { size: 1024, radius: 9, near: 0.05, far: 2.5, normalBias: 0.006 });
+  castShadows(neonLight, { size: 2048, radius: 9, near: 0.15, far: 2.5, normalBias: 0.002 });
   facets[neon.facet].holder.add(neonLight, neonLight.target);
 
   const monitorLight = new THREE.SpotLight(0x5cff9a, 0, 2.4, 1.15, 0.9, 2);
   const monitorSpill = new THREE.PointLight(0x5cff9a, 0, 0.9, 2);
   const warmFill = pointLight(0xff8a3a, 1.0, 2.4, polar(-56, 0.85, 1.45));
   castShadows(monitorSpill, { size: 512, radius: 10, near: 0.04, far: 0.9, normalBias: 0.004 });
-  castShadows(warmFill, { size: 512, radius: 6, near: 0.05, far: 2.4, normalBias: 0.006 });
+  castShadows(warmFill, { size: 512, radius: 6, near: 0.05, far: 2.4, normalBias: 0.003 });
   const blueBar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.025), glowing("#5b95ff", 4));
   const warmBar = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.025), glowing("#ff9a48", 3));
   blueBar.position.copy(polar(70, 1.08, 1.99));
@@ -488,6 +493,8 @@ const buildRoom = ({ sounds }) => {
     dust.points,
     windowLight,
     windowLight.target,
+    portholeSpill,
+    portholeSpill.target,
     monitorLight,
     monitorLight.target,
     monitorSpill,
@@ -496,7 +503,6 @@ const buildRoom = ({ sounds }) => {
     warmFill,
     pointLight(0x4a86ff, 1.4, 2.6, polar(66, 0.85, 1.85)),
     pointLight(0x2f5dff, 0.6, 2.2, polar(5, 0.7, 2.0)),
-    pointLight(0x6f9cff, 0.35, 1.4, polar(40, 0.75, 1.2)),
     new THREE.HemisphereLight(0x1b2842, 0x080604, 0.22),
   );
 
@@ -527,18 +533,19 @@ const buildRoom = ({ sounds }) => {
     });
     gauges.forEach((gauge) => gauge.update(time));
     dust.update(time);
-    decor.update(time);
+    const shadowsMoved = decor.update(time);
 
     monitorLight.intensity = glow * MONITOR_INTENSITY * (0.96 + Math.random() * 0.04);
     monitorSpill.intensity = (monitorLight.intensity / MONITOR_INTENSITY) * SPILL_INTENSITY;
 
-    if (time < nextBlink) return;
+    if (time < nextBlink) return shadowsMoved;
     nextBlink = time + 0.3;
     for (let blink = 0; blink < 6; blink += 1) {
       const index = Math.floor(Math.random() * leds.length);
       ledMesh.setColorAt(index, Math.random() < 0.5 ? dim : leds[index].colour);
     }
     ledMesh.instanceColor.needsUpdate = true;
+    return shadowsMoved;
   };
 
   return { group, placeMonitor, update, setDecor: decor.show, porthole: { position: portholeCentre } };

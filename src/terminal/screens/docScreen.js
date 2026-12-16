@@ -118,7 +118,7 @@ const docScreen = ({ grid, view, file, files, linker, selection, candidate, scro
     ...frame({
       grid,
       body,
-      keys: [KEYS.back, candidate ? FILE_KEY : FILE_HINT, KEYS.find, KEYS.field, KEYS.eraseDoc],
+      keys: [KEYS.back, ...(view.field === "body" ? [candidate ? FILE_KEY : FILE_HINT] : []), KEYS.find, KEYS.field, KEYS.eraseDoc],
       cursor: hasSelection ? null : cursor,
       scrollbar: { top: bodyRow, rows: space, first, total: bodyLines.length },
     }),

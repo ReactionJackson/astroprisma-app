@@ -21,6 +21,18 @@ const MAX_PIXEL_RATIO = 1.25;
 const HIDDEN_COVERAGE = 0.9;
 const MSAA_SAMPLES = 4;
 
+const warmUp = (renderer, scene, camera, target) => {
+  renderer.setRenderTarget(target);
+  renderer.compile(scene, camera);
+  renderer.setRenderTarget(null);
+  scene.traverse(({ material }) =>
+    [material].flat().forEach((item) => {
+      if (!item) return;
+      Object.values(item).forEach((value) => value?.isTexture && !value.isRenderTargetTexture && renderer.initTexture(value));
+    }),
+  );
+};
+
 const disposeScene = (scene) =>
   scene.traverse(({ geometry, material }) => {
     geometry?.dispose();
@@ -71,6 +83,7 @@ const createCabin = (canvas, { onParallax, sounds }) => {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(grain);
+  warmUp(renderer, scene, camera, composer.readBuffer);
 
   const pointAtMonitorDepth = (x, y, width, height) => {
     raycaster.setFromCamera(new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
@@ -115,7 +128,7 @@ const createCabin = (canvas, { onParallax, sounds }) => {
     onParallax((-shiftX * focal) / MONITOR_DISTANCE, (-shiftY * focal) / MONITOR_DISTANCE);
 
     glow += ((powered ? 1 : 0) - glow) * (1 - Math.exp(-delta * (powered ? 1.6 : 6)));
-    room.update(time, glow);
+    if (room.update(time, glow)) renderer.shadowMap.needsUpdate = true;
     space.update(time, camera, 1 / focal);
     grain.uniforms.uTime.value = time;
     composer.render(delta);
